@@ -13,7 +13,7 @@ To address these limitations, we establish a multi-scalar diagnostic framework t
 2.  **Satellite remote sensing**: A 25-year (2000–2025) Landsat-derived database of annual bankline migration rates.
 3.  **Dimensionless diagnostics**: A suite of transferable metrics including the Directional Consistency Index (DCI), Spatial Coherence Index (SCI) with phase lag ($\tilde{\ell}_{\mathrm{lag}}$), and Quantile Sensitivity ($\beta_q$).
 
-This repository enables full replication of the processing pipeline and manuscript figures.
+This repository is archived on Zenodo (DOI: 10.5281/zenodo.21211931) and enables full replication of the processing pipeline and manuscript figures.
 
 ---
 
@@ -67,7 +67,7 @@ pip install git+https://github.com/VeinsOfTheEarth/RivGraph.git
 
 Due to file size limitations, the raw annual active channel masks (GeoTIFF files, totaling several gigabytes) are not hosted directly in this repository or the Zenodo archive. Instead, we provide:
 1.  **Google Earth Engine (GEE) export scripts**: Located in `src/gee_data/`, these scripts allow users to export the raw annual channel masks directly from GEE using the JRC Global Surface Water dataset and Landsat imagery.
-2.  **Pre-processed intermediate datasets**: Archived on Zenodo (DOI: `10.5281/zenodo.xxxxxxx` [Placeholder], size ~200 MB). This archive includes:
+2.  **Pre-processed intermediate datasets**: Archived on Zenodo (DOI: `10.5281/zenodo.21211950` [Placeholder], size ~200 MB). This archive includes:
     *   **RivGraph Centerlines**: Pre-extracted topological node-link networks (centerlines, nodes, and links in shapefile format).
     *   **Geometry Profiles**: Curvature ($C^*$) and width ($B^*$) anomalies ($
 u$) for all reaches (2000–2025) in `.csv` format.
@@ -107,7 +107,8 @@ python -m src.bank_erosion.nearbank_shear_proxy
 *Output*: Generates co-registered datasets of forcing and response, saved in `results/banklines/`.
 
 ### Step 4: Diagnostic Metric Computation
-Compute the multi-scalar metrics (DCI, SCI, $	ilde{\ell}_{\mathrm{lag}}$, and quantile sensitivities $eta_q$, $ho_q$):
+Compute the multi-scalar metrics (DCI, SCI, $	ilde{\ell}_{\mathrm{lag}}$, and quantile sensitivities $eta_q$, $
+ho_q$):
 ```bash
 python -m src.diagnostics.diagnose_stability
 ```
@@ -138,9 +139,16 @@ Figures will be output as high-resolution PDFs and PNGs in the `results/` direct
 
 *\* Corresponding Author*
 
-### Recommended Citation
-If you use the code or data in this repository, please cite our paper:
+## 6. Citation and Author Information
 
+### Authors
+*   **Xiaolong Song** $^{1,2,*}$ (Email: `xlsong@tju.edu.cn` / ORCID: [0000-0002-2106-6629](https://orcid.org/0000-0002-2106-6629)) — *Corresponding Author*
+*   **Haijue Xu** $^{1,2}$
+*   **Yuchuan Bai** $^{1,2}$
+
+### Recommended Citations
+
+1. **To cite the scientific paper**:
 ```bibtex
 @article{Song2026_ESPL,
   title={A multi-scalar diagnostic framework for the transfer of hydrodynamic forcing to bank erosion in transitional rivers},
@@ -151,13 +159,25 @@ If you use the code or data in this repository, please cite our paper:
 }
 ```
 
-For the associated Zenodo dataset repository citation:
+2. **To cite the code / software repository**:
+```bibtex
+@misc{Song2026_code,
+  author={Song, Xiaolong and Xu, Haijue and Bai, Yuchuan},
+  title={transitional-river-erosion-diagnostics: Reproducibility package for ESPL submission},
+  year={2026},
+  publisher={Zenodo},
+  doi={10.5281/zenodo.21211931},
+  url={https://github.com/sxlong2022/transitional-river-erosion-diagnostics}
+}
+```
+
+3. **To cite the associated dataset**:
 ```bibtex
 @misc{Song2026_dataset,
   author={Song, Xiaolong and Xu, Haijue and Bai, Yuchuan},
   title={Dataset for: A multi-scalar diagnostic framework for the transfer of hydrodynamic forcing to bank erosion in transitional rivers},
   year={2026},
   publisher={Zenodo},
-  doi={10.5281/zenodo.xxxxxxx}
+  doi={10.5281/zenodo.21211950}
 }
 ```
