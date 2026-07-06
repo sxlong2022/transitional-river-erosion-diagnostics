@@ -67,9 +67,9 @@ pip install git+https://github.com/VeinsOfTheEarth/RivGraph.git
 
 Due to file size limitations, the raw annual active channel masks (GeoTIFF files, totaling several gigabytes) are not hosted directly in this repository or the Zenodo archive. Instead, we provide:
 1.  **Google Earth Engine (GEE) export scripts**: Located in `src/gee_data/`, these scripts allow users to export the raw annual channel masks directly from GEE using the JRC Global Surface Water dataset and Landsat imagery.
-2.  **Pre-processed intermediate datasets**: Archived on Zenodo (DOI: 10.5281/zenodo.21211950, size ~200 MB). This archive includes:
+2.  **Pre-processed intermediate datasets**: Archived on Zenodo (DOI: 10.5281/zenodo.21211950, size ~53 MB). This archive includes:
     *   **RivGraph Centerlines**: Pre-extracted topological node-link networks (centerlines, nodes, and links in shapefile format).
-    *   **Geometry Profiles**: Curvature ($C^*$) and width ($B^*$) anomalies ($\nu$) for all reaches (2000–2025) in `.csv` format.
+    *   **Geometry Profiles**: Curvature ($C^{\ast}$) and width ($B^{\ast}$) anomalies ($\nu$) for all reaches (2000–2025) in `.csv` format.
     *   **Bankline Polygons**: Shapefiles containing the annual bankline migration polygons.
     *   **Compiled Databases**: Bend-scale and node-scale tables containing near-bank excess velocity ($\Delta U$), migration rate ($M$), NDVI, and Bar Exposure Ratio (BER) values.
 
@@ -132,7 +132,7 @@ Figures will be output as high-resolution PDFs and PNGs in the `results/` direct
 ## 6. Citation and Author Information
 
 ### Authors
-*   **Xiaolong Song** $^{1,2,*}$ (Email: `xlsong@tju.edu.cn` / ORCID: [0000-0002-2106-6629](https://orcid.org/0000-0002-2106-6629)) — *Corresponding Author*
+*   **Xiaolong Song** $^{1,2,\ast}$ (Email: `xlsong@tju.edu.cn` / ORCID: [0000-0002-2106-6629](https://orcid.org/0000-0002-2106-6629)) — *Corresponding Author*
 *   **Haijue Xu** $^{1,2}$
 *   **Yuchuan Bai** $^{1,2}$
 
