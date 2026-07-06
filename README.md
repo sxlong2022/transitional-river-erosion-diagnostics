@@ -2,6 +2,8 @@
 
 This repository contains the source code, processing workflows, and figure-plotting scripts associated with the manuscript: **"A multi-scalar diagnostic framework for the transfer of hydrodynamic forcing to bank erosion in transitional rivers"** (submitted to *Earth Surface Processes and Landforms*).
 
+This repository is archived on Zenodo (DOI: 10.5281/zenodo.21211931) and enables full replication of the processing pipeline and manuscript figures.
+
 ---
 
 ## 1. Overview
@@ -11,9 +13,7 @@ Fluvial morphodynamics historically assumes a linear relationship between near-b
 To address these limitations, we establish a multi-scalar diagnostic framework that couples:
 1.  **Physics-based hydrodynamics**: A linearized, variable-curvature, variable-width flow solver based on the Orr-Sommerfeld (OS) stability formulation.
 2.  **Satellite remote sensing**: A 25-year (2000–2025) Landsat-derived database of annual bankline migration rates.
-3.  **Dimensionless diagnostics**: A suite of transferable metrics including the Directional Consistency Index (DCI), Spatial Coherence Index (SCI) with phase lag ($\tilde{\ell}_{\mathrm{lag}}$), and Quantile Sensitivity ($\beta_q$).
-
-This repository is archived on Zenodo (DOI: 10.5281/zenodo.21211931) and enables full replication of the processing pipeline and manuscript figures.
+3.  **Dimensionless diagnostics**: A suite of transferable metrics including the Directional Consistency Index (DCI), Spatial Coherence Index (SCI) with phase lag ($\tilde{\ell}_{\text{lag}}$), and Quantile Sensitivity ($\beta_q$).
 
 ---
 
@@ -67,10 +67,9 @@ pip install git+https://github.com/VeinsOfTheEarth/RivGraph.git
 
 Due to file size limitations, the raw annual active channel masks (GeoTIFF files, totaling several gigabytes) are not hosted directly in this repository or the Zenodo archive. Instead, we provide:
 1.  **Google Earth Engine (GEE) export scripts**: Located in `src/gee_data/`, these scripts allow users to export the raw annual channel masks directly from GEE using the JRC Global Surface Water dataset and Landsat imagery.
-2.  **Pre-processed intermediate datasets**: Archived on Zenodo (DOI: `10.5281/zenodo.21211950` [Placeholder], size ~200 MB). This archive includes:
+2.  **Pre-processed intermediate datasets**: Archived on Zenodo (DOI: 10.5281/zenodo.21211950, size ~200 MB). This archive includes:
     *   **RivGraph Centerlines**: Pre-extracted topological node-link networks (centerlines, nodes, and links in shapefile format).
-    *   **Geometry Profiles**: Curvature ($C^*$) and width ($B^*$) anomalies ($
-u$) for all reaches (2000–2025) in `.csv` format.
+    *   **Geometry Profiles**: Curvature ($C^*$) and width ($B^*$) anomalies ($\nu$) for all reaches (2000–2025) in `.csv` format.
     *   **Bankline Polygons**: Shapefiles containing the annual bankline migration polygons.
     *   **Compiled Databases**: Bend-scale and node-scale tables containing near-bank excess velocity ($\Delta U$), migration rate ($M$), NDVI, and Bar Exposure Ratio (BER) values.
 
@@ -107,8 +106,7 @@ python -m src.bank_erosion.nearbank_shear_proxy
 *Output*: Generates co-registered datasets of forcing and response, saved in `results/banklines/`.
 
 ### Step 4: Diagnostic Metric Computation
-Compute the multi-scalar metrics (DCI, SCI, $	ilde{\ell}_{\mathrm{lag}}$, and quantile sensitivities $eta_q$, $
-ho_q$):
+Compute the multi-scalar metrics (DCI, SCI, $\tilde{\ell}_{\text{lag}}$, and quantile sensitivities $\beta_q$, $\rho_q$):
 ```bash
 python -m src.diagnostics.diagnose_stability
 ```
@@ -129,15 +127,7 @@ python plotting/plot_fig9_synthesis.py
 ```
 Figures will be output as high-resolution PDFs and PNGs in the `results/` directory.
 
-
-## 6. Citation and Author Information
-
-### Authors
-*   **Xiaolong Song** $^{1,2,*}$ (State Key Laboratory of Hydraulic Engineering Intelligent Construction and Operation, Tianjin University / Institute for Sedimentation on River and Coastal Engineering, Tianjin University. Email: `xlsong@tju.edu.cn` / ORCID: `0000-0002-2106-6629`)
-*   **Haijue Xu** $^{1,2}$ (State Key Laboratory of Hydraulic Engineering Intelligent Construction and Operation, Tianjin University / Institute for Sedimentation on River and Coastal Engineering, Tianjin University.)
-*   **Yuchuan Bai** $^{1,2}$ (State Key Laboratory of Hydraulic Engineering Intelligent Construction and Operation, Tianjin University / Institute for Sedimentation on River and Coastal Engineering, Tianjin University.)
-
-*\* Corresponding Author*
+---
 
 ## 6. Citation and Author Information
 
@@ -152,7 +142,7 @@ Figures will be output as high-resolution PDFs and PNGs in the `results/` direct
 ```bibtex
 @article{Song2026_ESPL,
   title={A multi-scalar diagnostic framework for the transfer of hydrodynamic forcing to bank erosion in transitional rivers},
-  author={Song, Xiaolong and Xu, Haijue and Bai, Yuchuan},
+  author={Song, Xiaolong & Xu, Haijue & Bai, Yuchuan},
   journal={Earth Surface Processes and Landforms},
   year={2026},
   note={Under Review}
