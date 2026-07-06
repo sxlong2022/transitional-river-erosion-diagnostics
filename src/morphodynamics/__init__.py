@@ -1,7 +1,7 @@
-"""Subproject-3 形态动力学分析子包.
+"""Subproject-3 Morphodynamics Analysis Subpackage.
 
-从 C&G 并行项目移植的 RivGraph/几何剖面工具，
-适配为高村—孙口过渡型蜿蜒河段的 B(s)、C(s) 提取。
+RivGraph/geometry profiling tools ported from the parallel C&G project,
+adapted for B(s) and C(s) extraction at the Gaocun–Sunkou transitional meandering reach.
 
-注意：Sub3 不使用 PIV 迁移率（Mn），仅使用 RivGraph 几何剖面（s, B, C）。
+Note: Sub3 does not use PIV migration rate (Mn), only RivGraph geometric profiles (s, B, C).
 """

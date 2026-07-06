@@ -1,12 +1,12 @@
-"""RivGraph 子水道剖面：沿每条 link 计算 s, x, y, B(s), C(s)。
+"""RivGraph channel link profiles: computing s, x, y, B(s), C(s) along each link.
 
-本模块仅实现几何部分：
-- 读取二值水体掩膜栅格和 RivGraph 输出的 link 矢量；
-- 沿每条 link 的中心线按弧长加密采样，得到 (s, x, y)；
-- 通过法线交点法计算局地宽度 B(s)；
-- 根据中心线几何计算曲率 C(s)。
+This module implements only the geometric portion:
+- Read binary water-mask raster and RivGraph-output link vector;
+- Sample along each link centerline by arc-length at regular intervals to get (s, x, y);
+- Compute local width B(s) via the normal-intersection method;
+- Compute curvature C(s) from centerline geometry.
 
-后续可在此基础上叠加 PIV 法向迁移率 Mn(s) 的采样与统计。
+PIV normal migration rate Mn(s) sampling and statistics can be superimposed later.
 """
 
 from __future__ import annotations
@@ -29,9 +29,9 @@ def _meters_per_degree(lat_deg: float) -> Tuple[float, float]:
 
 
 def _iter_lines_from_vector(path: Path) -> Iterable[Tuple[str, LineString]]:
-    """从矢量文件中迭代提取 LineString 几何及其 id。
+    """Iterate over LineString geometries and their IDs from a vector file.
 
-    优先使用字段 "id" 或 "link_id" 作为标识；若不存在，则使用顺序索引。
+    Prefer field "id" or "link_id" as identifier; fall back to sequential index if absent.
     """
 
     with fiona.open(path) as src:
@@ -60,27 +60,27 @@ def _iter_lines_from_vector(path: Path) -> Iterable[Tuple[str, LineString]]:
             )
 
             for li, line in enumerate(lines):
-                # 若一个要素中包含多条 LineString，则在 id 后附加子索引
+                # If a feature contains multiple LineStrings, append a sub-index to the ID
                 yield (f"{link_id}_{li}" if li > 0 else link_id, line)
 
 
 def _densify_line(line: LineString, step: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """按给定弧长间距 step (m) 对 LineString 进行加密采样。
+    """Resample a LineString at regular arc-length intervals of step (m).
 
-    返回：
-    - s : 沿程距离数组，形状 (n,)
-    - xs, ys : 采样点坐标，形状 (n,)
+    Returns：
+    - s : Along-stream distance array, shape (n,)
+    - xs, ys : Sampled point coordinates, shape (n,)
     """
 
     if step <= 0:
-        raise ValueError("step 必须为正数")
+        raise ValueError("step must be positive")
 
     length = line.length
     if length <= 0:
-        raise RuntimeError("LineString 长度为 0，无法加密采样")
+        raise RuntimeError("LineString has zero length; cannot resample")
 
-    # 如果原始几何本身已经包含足够顶点，优先保留这些顶点
-    # （避免在短 link 上因 step 过大导致只有 2 个采样点，从而曲率恒为 0）
+    # e.g.ifrawgeometry alreadycontainscontainsenough verticespoints，preferfirstkeepthisthese verticespoints
+    # （avoidatshort link due to step too largecausingonly 2 countsamplepoints，fromsocurvatureconstantas 0）
     coords = np.asarray(line.coords, dtype=float)
     if coords.ndim == 2 and coords.shape[0] >= 3:
         xs0 = coords[:, 0]
@@ -95,7 +95,7 @@ def _densify_line(line: LineString, step: float) -> Tuple[np.ndarray, np.ndarray
             return s, xs0, ys0
 
     n_step = int(np.ceil(length / step))
-    # 至少 3 个点（n_step>=2），否则曲率计算会退化为全 0
+    # At least 3 points (n_step>=2); otherwise curvature computation degenerates to all zeros
     n_step = max(n_step, 2)
     s = np.linspace(0.0, length, n_step + 1)
     xs = np.empty_like(s)
@@ -109,11 +109,11 @@ def _densify_line(line: LineString, step: float) -> Tuple[np.ndarray, np.ndarray
 
 def _densify_line_always(line: LineString, step: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     if step <= 0:
-        raise ValueError("step 必须为正数")
+        raise ValueError("step must be positive")
 
     length = line.length
     if length <= 0:
-        raise RuntimeError("LineString 长度为 0，无法加密采样")
+        raise RuntimeError("LineString has zero length; cannot resample")
 
     n_step = int(np.ceil(length / step))
     n_step = max(n_step, 2)
@@ -128,7 +128,7 @@ def _densify_line_always(line: LineString, step: float) -> Tuple[np.ndarray, np.
 
 
 def _compute_tangent_normal(xs: np.ndarray, ys: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """根据采样点坐标计算切向 (tx, ty) 和法向 (nx, ny) 单位向量。"""
+    """Compute tangent (tx, ty) and normal (nx, ny) unit vectors from sampled coordinates."""
 
     dx = np.gradient(xs)
     dy = np.gradient(ys)
@@ -137,7 +137,7 @@ def _compute_tangent_normal(xs: np.ndarray, ys: np.ndarray) -> Tuple[np.ndarray,
     tx = dx / t_norm
     ty = dy / t_norm
 
-    # 法向：切向顺时针旋转 90 度
+    # Normal: tangent rotated 90° clockwise
     nx = ty
     ny = -tx
 
@@ -145,7 +145,7 @@ def _compute_tangent_normal(xs: np.ndarray, ys: np.ndarray) -> Tuple[np.ndarray,
 
 
 def _compute_curvature(xs: np.ndarray, ys: np.ndarray, s: np.ndarray) -> np.ndarray:
-    """根据 (xs, ys) 与弧长 s 计算离散曲率 C(s)。"""
+    """Compute discrete curvature C(s) from (xs, ys) and arc length s."""
 
     dx = np.gradient(xs)
     dy = np.gradient(ys)
@@ -155,7 +155,7 @@ def _compute_curvature(xs: np.ndarray, ys: np.ndarray, s: np.ndarray) -> np.ndar
     ty = dy / t_norm
 
     theta = np.unwrap(np.arctan2(ty, tx))
-    # 使用弧长作为自变量对方位角求导
+    # Differentiate heading angle with respect to arc length
     dtheta_ds = np.gradient(theta, s)
     return dtheta_ds
 
@@ -171,74 +171,74 @@ def _sample_width_along_normal(
     sample_spacing: float,
     min_valid_fraction: float = 0.1,
 ) -> np.ndarray:
-    """沿每个采样点的法线方向，通过水-陆交界点计算局地宽度 B(s)。
+    """Compute local width B(s) along the normal direction at each sample point via water-land boundary crossings.
 
-    改进版：
-    1. 不再强制要求中心点恰好在水体内（RivGraph 骨架线常有像元边界偏移）；
-    2. 寻找法线上最长连续水体区段，以该区段长度作为 B；
-    3. 仅当连续水体区段足够长时才返回有效值。
+    Improved version:
+    1. No longer requires the center point to lie exactly within water (RivGraph skeleton often has pixel-boundary offset);
+    2. Find the longest continuous water-body segment along the normal and use its length as B;
+    3. onlywhencontinuouswaterwater segmentsufficientenoughlengthwhenonly whenReturnsvalid。
 
-    参数：
-    - mask: 二值水体掩膜数组 (1=水, 0=非水)
-    - transform: 栅格仿射变换 (rasterio.Affine)
-    - xs, ys: 采样点坐标
-    - nx, ny: 法向单位向量
-    - search_halfwidth: 法线方向搜索半宽 (m)
-    - sample_spacing: 法线方向采样间距 (m)
-    - min_valid_fraction: 法线上水体像元占比低于该值时认为 B 无效
+    Parameters：
+    - mask: binary water-mask array (1=water, 0=non-water)
+    - transform: raster affine transform (rasterio.Affine)
+    - xs, ys: sample point coordinates
+    - nx, ny: Normal unit vectors
+    - search_halfwidth: Normal-direction search half-width (m)
+    - sample_spacing: Normal-direction sample spacing (m)
+    - min_valid_fraction: B is considered invalid when the water-pixel fraction along the normal is below this threshold
     """
 
     h, w = mask.shape
     widths = np.full_like(xs, np.nan, dtype=float)
 
-    # 预先构建相对坐标
+    # prefirstconstructrelativeforcoordinates
     u_vals = np.arange(-search_halfwidth, search_halfwidth + sample_spacing, sample_spacing, dtype=float)
     if u_vals.size < 3:
         return widths
 
     for i, (x0, y0, nx0, ny0) in enumerate(zip(xs, ys, nx, ny)):
-        # 构造法线上采样点
+        # constructnormalonsamplepoints
         xu = x0 + u_vals * nx0
         yu = y0 + u_vals * ny0
 
-        # 转换到行列索引
+        # converttorowcolumnindex
         rr, cc = rowcol(transform, xu, yu)
         rr = np.asarray(rr)
         cc = np.asarray(cc)
-        # 越界处理：标记为陆地
+        # out-of-bounds handling：marked asland
         in_bounds = (rr >= 0) & (rr < h) & (cc >= 0) & (cc < w)
         water = np.zeros_like(u_vals, dtype=np.uint8)
         water[in_bounds] = mask[rr[in_bounds], cc[in_bounds]]
 
-        # 质量控制：整条法线上水体比例过低则跳过
+        # quality control：entire normalwaterwaterfractiontoo low thenskip
         water_frac = water.sum() / float(water.size)
         if water_frac < min_valid_fraction:
             continue
 
-        # 寻找最长连续水体区段（run-length 方法）
-        # 在 water 数组首尾各添加一个 0，方便检测边界
+        # find longest continuous water segment（run-length method）
+        # at water numbergroupadd one at start and endcount 0，convenient for boundary detection
         padded = np.concatenate([[0], water, [0]])
         diff = np.diff(padded.astype(np.int8))
-        # 上升沿 (0→1) 位置
+        # risingsorted along (0→1) locations
         starts = np.where(diff == 1)[0]
-        # 下降沿 (1→0) 位置
+        # underfallingsorted along (1→0) locations
         ends = np.where(diff == -1)[0]
 
         if starts.size == 0 or ends.size == 0:
             continue
 
-        # 每段长度（以采样点数计）
+        # each segmentlengthdegrees（scaled bysamplepointsnumbercount）
         lengths = ends - starts
         max_idx = np.argmax(lengths)
         run_start = starts[max_idx]
         run_end = ends[max_idx]
 
-        # 计算该区段对应的 u 范围
+        # computethissegmentforshould u range
         left_u = u_vals[run_start]
-        right_u = u_vals[run_end - 1]  # run_end 指向区段结束后第一个 0
+        right_u = u_vals[run_end - 1]  # run_end index points to segment end + 1 (first 0 after the run)
 
         width_candidate = right_u - left_u
-        # 基本合理性检查：宽度应为正
+        # Basic validity check: width should be positive
         if width_candidate > 0:
             widths[i] = width_candidate
 
@@ -253,32 +253,32 @@ def compute_link_profiles(
     sample_spacing_factor: float = 0.5,
     min_valid_fraction: float = 0.05,
 ) -> Dict[str, Dict[str, np.ndarray]]:
-    """为 RivGraph link 计算几何剖面：s, x, y, B(s), C(s)。
+    """Compute geometric profiles for RivGraph links: s, x, y, B(s), C(s).
 
-    返回字典：{link_id: {"s": ..., "x": ..., "y": ..., "B": ..., "C": ...}}
+    Returnsdictionary：{link_id: {"s": ..., "x": ..., "y": ..., "B": ..., "C": ...}}
 
-    参数说明：
-    - normal_search_halfwidth_m: 法线搜索半宽（米），默认 30 个像元（约 900m@30m 分辨率），
-      足以覆盖 Jurua-A 主河道 500–600m 宽度。
-    - min_valid_fraction: 法线上水体比例阈值，默认 0.05（5%），放宽以适应宽搜索范围。
+    Parametersnotes：
+    - normal_search_halfwidth_m: normal-search half-width（m），default 30 countpixels（approx. 900m@30m resolution），
+      sufficientscaled bycover Jurua-A main channel 500–600m widthdegrees。
+    - min_valid_fraction: Water fraction threshold along normal, default 0.05 (5%), relaxed for wide search range.
     """
 
     mask_path = Path(mask_raster_path)
     vec_path = Path(links_vector_path)
 
     if not mask_path.exists():
-        raise FileNotFoundError(f"找不到水体掩膜栅格: {mask_path}")
+        raise FileNotFoundError(f"Water mask raster not found: {mask_path}")
     if not vec_path.exists():
-        raise FileNotFoundError(f"找不到 RivGraph link 矢量文件: {vec_path}")
+        raise FileNotFoundError(f"RivGraph link vector file not found: {vec_path}")
 
     with rasterio.open(mask_path) as src:
         mask_raw = src.read(1)
-        # 将任意非零值归一为 1，确保后续按二值掩膜处理 (1=水, 0=非水)
+        # normalize any non-zero value to 1，ensure subsequent binary-mask handling (1=water, 0=nonwater)
         mask = (mask_raw > 0).astype(np.uint8)
         transform = src.transform
         crs = src.crs
         is_geographic = bool(crs is not None and getattr(crs, "is_geographic", False))
-        # 像元大小，用于设置默认搜索半宽与采样间距
+        # Pixel size, used to set default search half-width and sample spacing
         cell_size_x = abs(transform.a)
         cell_size_y = abs(transform.e)
         if is_geographic:
@@ -289,7 +289,7 @@ def compute_link_profiles(
             base_cell = max(cell_size_x, cell_size_y)
 
     if normal_search_halfwidth_m is None:
-        # 默认搜索半宽取 30 个像元宽度，确保覆盖整个河道宽度
+        # Default search half-width is 30 pixels to ensure full channel-width coverage
         normal_search_halfwidth_m = 30.0 * base_cell
 
     sample_spacing = max(base_cell * sample_spacing_factor, base_cell * 0.25)

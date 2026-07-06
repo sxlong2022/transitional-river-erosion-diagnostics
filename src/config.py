@@ -1,33 +1,34 @@
-"""子课题3.5 路径常量与全局配置。
+"""Subproject-3.5 Path Constants and Global Configuration.
 
-多河段对比研究：凹岸稳定性诊断与岸蚀机制。
+Multi-reach comparative study: concave-bank stability diagnostics and bank erosion mechanisms。
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Dict
 
-# ── 目录结构 ──────────────────────────────────────────────
+# ── Directory Structure ──────────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
 DATA_DIR = PROJECT_ROOT / "src" / "data"
 RESULTS_DIR = PROJECT_ROOT / "results"
 
-# ── 兄弟项目引用 ──────────────────────────────────────────
+# ── Sibling Project References ──────────────────────────────────────────
 THEORY_ROOT = PROJECT_ROOT.parent                       # 【3】Transitional meander theory
 SUB1_ROOT = THEORY_ROOT / "Subproject-1"
 SUB2_ROOT = THEORY_ROOT / "Subproject-2"
 SUB3_ROOT = THEORY_ROOT / "Subproject-3"
 CG_ROOT = THEORY_ROOT.parent / "【1】Remote sensing on transitional meander geometry"
 
-# ── 物理常量 ────────────────────────────────────────────
-G = 9.80665          # 重力加速度 (m/s²)
-RHO_W = 1000.0       # 水密度 (kg/m³)
-RHO_S = 2650.0       # 石英砂密度 (kg/m³)
-DELTA = (RHO_S - RHO_W) / RHO_W  # 相对密度差 = 1.65
+# ── Physical Constants ────────────────────────────────────────────
+G = 9.80665          # Gravitational acceleration (m/s²)
+RHO_W = 1000.0       # Water density (kg/m³)
+RHO_S = 2650.0       # Quartz sand density (kg/m³)
+DELTA = (RHO_S - RHO_W) / RHO_W  # Relative density difference = 1.65
 
-# ── 多河段定义 ────────────────────────────────────────
-# 每个河段用一个 dict 定义关键参数，后续按需扩展
+# ── Multi-Reach Definitions ────────────────────────────────────────
+# Each reach is defined by a dict of key parameters; extend as needed.
+REACHES: Dict[str, dict] = {
 REACHES: Dict[str, dict] = {
     "Gaocun-Sunkou": {
         "name": "Yellow River (Gaocun–Sunkou)",
@@ -93,16 +94,16 @@ REACHES: Dict[str, dict] = {
     },
 }
 
-# ── 黄河河段信息（沿用 Sub3）────────────────────────────
-GAOCUN_DAM_KM = 303.0    # 高村站距堤里程 (km)
-SUNKOU_DAM_KM = 421.0    # 孙口站距堤里程 (km)
+# ── Yellow River reach information (inherited from Sub3)────────────────────────────
+GAOCUN_DAM_KM = 303.0    # Gaocun station dam-distance mileage (km)
+SUNKOU_DAM_KM = 421.0    # Sunkou station dam-distance mileage (km)
 REACH_LENGTH_KM = SUNKOU_DAM_KM - GAOCUN_DAM_KM  # ≈ 118 km
 
-# 站点地理坐标（WGS84 经纬度）
-GAOCUN_LON = 115.0759    # 高村站经度 (°E)
-GAOCUN_LAT = 35.3641     # 高村站纬度 (°N)
-SUNKOU_LON = 115.9052    # 孙口站经度 (°E)
-SUNKOU_LAT = 35.9340     # 孙口站纬度 (°N)
+# Station geographic coordinates (WGS84)
+GAOCUN_LON = 115.0759    # Gaocun station longitude (°E)
+GAOCUN_LAT = 35.3641     # Gaocun station latitude (°N)
+SUNKOU_LON = 115.9052    # Sunkou station longitude (°E)
+SUNKOU_LAT = 35.9340     # Sunkou station latitude (°N)
 
 
 if __name__ == "__main__":

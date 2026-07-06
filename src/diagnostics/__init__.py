@@ -1,4 +1,4 @@
-"""Subproject-3 OS 稳定性诊断子包."""
+"""Subproject-3 OS Stability Diagnostics Subpackage."""
 from .diagnose_stability import (  # noqa: F401
     AlphaSweepResult,
     StabilityResult,

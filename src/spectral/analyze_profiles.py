@@ -1,22 +1,22 @@
-"""Step 3.2 — trunk B(s)/C(s) 剖面的谱分析模块。
+"""Step 3.2 — Spectral analysis module for trunk B(s)/C(s) profiles.
 
-对 24 年（2000-2023）主河道 trunk 数据执行：
-  * FFT 功率谱（含 Welch 平滑可选）
-  * 主波长提取（B 和 C 的峰值频率）
-  * B-C 互相关滞后 & 互谱相位差
-  * 自相关长度尺度（e-folding & 积分尺度）
+Execute on 24-year (2000-2023) main-channel trunk data:
+  * FFT power spectrum (Welch smoothing optional)
+  * Dominant wavelength extraction (peak frequencies of B and C)
+  * B–C cross-correlation lag & cross-spectral phase difference
+  * Autocorrelation length scales (e-folding & integral scale)
 
-输入  : results/trunks/Gaocun-Sunkou_{year}_trunk_0.csv
-输出  : results/spectral/spectral_summary.csv          — 24 行年度汇总
-         results/spectral/{year}_B_spectrum.csv         — 单年 B 功率谱
-         results/spectral/{year}_C_spectrum.csv         — 单年 C 功率谱
+Input  : results/trunks/Gaocun-Sunkou_{year}_trunk_0.csv
+Outputs  : results/spectral/spectral_summary.csv          — 24 rowyearsdegreessummary
+         results/spectral/{year}_B_spectrum.csv         — singleyears B power spectrum
+         results/spectral/{year}_C_spectrum.csv         — singleyears C power spectrum
 
-适配自 C&G 项目 quantitative_relationships.py（fft_spectrum / dominant_wavelength
+Adapted from C&G project quantitative_relationships.py (fft_spectrum / dominant_wavelength
 / phase_difference_at_frequency / cross_correlation_lag / autocorr_length_scales）。
 
-用法
+Usage
 ----
-    python -m src.spectral.analyze_profiles          # 分析全部 24 年
+    python -m src.spectral.analyze_profiles          # analyzeall 24 years
     python -m src.spectral.analyze_profiles --years 2016 2020
 """
 from __future__ import annotations
@@ -32,23 +32,23 @@ import pandas as pd
 from scipy.signal import detrend as _scipy_detrend
 
 # ---------------------------------------------------------------------------
-# 路径配置
+# Path configuration
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TRUNK_DIR = PROJECT_ROOT / "results" / "trunks"
 SPECTRAL_DIR = PROJECT_ROOT / "results" / "spectral"
 
 # ---------------------------------------------------------------------------
-# 辅助函数（adapted from C&G _as_1d_float / _valid_mask / _fill_nan_linear）
+# Helper functions (adapted from C&G _as_1d_float / _valid_mask / _fill_nan_linear)
 # ---------------------------------------------------------------------------
 
 def _as_1d_float(a: np.ndarray) -> np.ndarray:
-    """将任意数组转为 1-D float64。"""
+    """Convert any array to 1-D float64."""
     return np.asarray(a, dtype=float).ravel()
 
 
 def _valid_mask(*arrs: np.ndarray) -> np.ndarray:
-    """返回所有输入数组中均为有限值位置的布尔掩膜。"""
+    """ReturnsallInputnumbergroupinmeanasfinitevaluelocationsboolean mask。"""
     if not arrs:
         raise ValueError("arrs must not be empty")
     m = np.ones_like(_as_1d_float(arrs[0]), dtype=bool)
@@ -58,7 +58,7 @@ def _valid_mask(*arrs: np.ndarray) -> np.ndarray:
 
 
 def _fill_nan_linear(x: np.ndarray) -> np.ndarray:
-    """线性插值填充 NaN。"""
+    """Linear interpolation to fill NaN."""
     x = _as_1d_float(x).copy()
     if x.size == 0:
         return x
@@ -76,24 +76,24 @@ def _fill_nan_linear(x: np.ndarray) -> np.ndarray:
 def _interpolate_uniform(s: np.ndarray, y: np.ndarray,
                          step_m: float | None = None,
                          ) -> tuple[np.ndarray, np.ndarray, float]:
-    """将非均匀采样数据插值到等间距网格。
+    """Interpolate non-uniformly sampled data to a uniform grid.
 
-    参数
+    Parameters
     ------
-    s : 沿程坐标 (m)，单调递增（允许重复）
-    y : 对应信号值
-    step_m : 目标间距，None 时使用 s 的中位间距
+    s : Along-stream coordinate (m), monotonically increasing (duplicates allowed)
+    y : forshouldsignalvalue
+    step_m : Target spacing; if None, use median spacing of s
 
-    返回
+    Returns
     ------
-    s_uni, y_uni, step : 均匀坐标、插值信号、实际间距
+    s_uni, y_uni, step : Uniform coordinates, interpolated signal, actual spacing
     """
     s = _as_1d_float(s)
     y = _as_1d_float(y)
-    # 去除重复坐标（保留最后一个）
+    # remove duplicatescoordinates（keep the last）
     _, unique_idx = np.unique(s, return_index=True)
-    # np.unique 返回排序后的 index，但原始 s 可能有重复
-    # 使用 pandas drop_duplicates 保留最后出现的
+    # np.unique Returnssortingafter index，butraw s may have duplicates
+    # use pandas drop_duplicates keep last occurrence
     mask_keep = np.zeros(s.size, dtype=bool)
     seen = {}
     for i in range(s.size):
@@ -101,7 +101,7 @@ def _interpolate_uniform(s: np.ndarray, y: np.ndarray,
     mask_keep[list(seen.values())] = True
     s = s[mask_keep]
     y = y[mask_keep]
-    # 确保单调递增
+    # ensurestrictly increasing
     order = np.argsort(s)
     s = s[order]
     y = y[order]
@@ -114,23 +114,23 @@ def _interpolate_uniform(s: np.ndarray, y: np.ndarray,
 
 
 # ---------------------------------------------------------------------------
-# 核心谱函数
+# Core spectral functions
 # ---------------------------------------------------------------------------
 
 def fft_spectrum(x: np.ndarray, step_m: float,
                  detrend: bool = True) -> Dict[str, np.ndarray]:
-    """计算实信号的单边 FFT 功率谱。
+    """Compute single-sided FFT power spectrum of a real signal.
 
-    参数
+    Parameters
     ------
-    x : 1-D 信号（均匀采样）
-    step_m : 采样间距 (m)
-    detrend : 是否线性去趋势（消除沿程线性变化），默认 True
+    x : 1-D signal (uniformly sampled)
+    step_m : Sampling spacing (m)
+    detrend : Whether to linearly detrend (remove along-stream linear trend), default True
 
-    返回
+    Returns
     ------
-    {"freq": 空间频率 (1/m), "amp": 幅度, "phase": 相位 (rad),
-     "psd": 功率谱密度 (amp^2 * step_m / N)}
+    {"freq": spatial frequency (1/m), "amp": amplitudedegrees, "phase": phase (rad),
+     "psd": power spectrumdensitydegrees (amp^2 * step_m / N)}
     """
     x = _as_1d_float(x)
     x = x[np.isfinite(x)]
@@ -144,9 +144,9 @@ def fft_spectrum(x: np.ndarray, step_m: float,
     freq = np.fft.rfftfreq(N, d=float(step_m))
     amp = np.abs(X)
     phase = np.angle(X)
-    # 功率谱密度: |X|^2 / (N * df), df = 1/(N*step_m)
+    # Power spectral density: |X|^2 / (N * df), df = 1/(N*step_m)
     psd = (amp ** 2) * float(step_m) / float(N)
-    # 单边谱修正（除 DC 和 Nyquist 外 ×2）
+    # Single-sided spectrum correction (multiply by 2 except DC and Nyquist)
     if psd.size > 2:
         psd[1:-1] *= 2.0
         amp[1:-1] *= np.sqrt(2.0)
@@ -157,20 +157,20 @@ def dominant_wavelength(x: np.ndarray, step_m: float,
                         n_peaks: int = 3,
                         max_wavelength_m: float | None = None,
                         ) -> Dict[str, object]:
-    """提取信号的主波长（及前 n_peaks 个峰）。
+    """Extract dominant wavelengths of signal (and top n_peaks peaks).
 
-    参数
+    Parameters
     ------
-    x : 1-D 信号
-    step_m : 采样间距 (m)
-    n_peaks : 返回前 n 个峰
-    max_wavelength_m : 最大允许波长 (m)，超过此值的峰被忽略；
-        None 时取信号长度的 1/3（防止低频伪峰）
+    x : 1-D signal
+    step_m : Sampling spacing (m)
+    n_peaks : Returnsfirst n peaks
+    max_wavelength_m : maximum allowed wavelength (m)，exceed thisvaluepeak isignore；
+        None whentakesignallengthdegrees 1/3（prevent low-frequency spurious peaks）
 
-    返回
+    Returns
     ------
-    {"lambda_m": 主波长, "freq": 主频率, "amp": 主幅度, "phase": 主相位,
-     "top_lambdas_m": array of top-n 波长,
+    {"lambda_m": dominant wavelength, "freq": dominant frequency, "amp": dominantamplitudedegrees, "phase": dominantphase,
+     "top_lambdas_m": array of top-n wavelength,
      "top_freqs": array, "top_amps": array}
     """
     spec = fft_spectrum(x, step_m=step_m, detrend=True)
@@ -182,28 +182,28 @@ def dominant_wavelength(x: np.ndarray, step_m: float,
         return {"lambda_m": nan, "freq": nan, "amp": nan, "phase": nan,
                 "top_lambdas_m": np.array([]), "top_freqs": np.array([]),
                 "top_amps": np.array([])}
-    # 最大波长截断（默认 L/3）
+    # Maximum wavelength cutoff (default L/3)
     signal_length = float(x.size * step_m) if np.isfinite(x).sum() > 1 else 0.0
     if max_wavelength_m is None and signal_length > 0:
         max_wavelength_m = signal_length / 3.0
-    # 最小频率截断
+    # Minimum frequency cutoff
     min_freq = 1.0 / max_wavelength_m if (max_wavelength_m and max_wavelength_m > 0) else 0.0
-    # 排除 DC 和低于最小频率的分量
+    # Exclude DC and components below minimum frequency
     amp_no_dc = amp[1:].copy()
     freq_no_dc = freq[1:]
     phase_no_dc = phase[1:]
-    # 应用最小频率截断（屏蔽超长波长伪峰）
+    # Apply minimum frequency cutoff (mask ultra-long-wavelength spurious peaks)
     valid_freq = freq_no_dc >= min_freq
     if not np.any(valid_freq):
-        # 所有分量都低于截断频率，回退到无截断
+        # All components below cutoff frequency; fall back to no cutoff
         valid_freq = np.ones_like(freq_no_dc, dtype=bool)
     amp_valid = amp_no_dc.copy()
-    amp_valid[~valid_freq] = 0.0  # 低频分量幅值置零，不参与峰值搜索
-    # 前 n_peaks 个最大幅度（基于截断后的幅值）
+    amp_valid[~valid_freq] = 0.0  # Set low-frequency component amplitudes to zero; do not participate in peak search
+    # Count the maximum amplitude degrees of the first n_peaks (based on truncated amplitude values)
     n_avail = min(n_peaks, amp_valid.size)
     top_idx = np.argsort(amp_valid)[::-1][:n_avail]
     top_idx_sorted = top_idx[np.argsort(freq_no_dc[top_idx])]
-    # 最大峰
+    # largest peak
     peak_idx = int(np.argmax(amp_valid))
     f_peak = float(freq_no_dc[peak_idx])
     lam = float(1.0 / f_peak) if f_peak > 0 else float("nan")
@@ -212,7 +212,7 @@ def dominant_wavelength(x: np.ndarray, step_m: float,
     return {
         "lambda_m": lam,
         "freq": f_peak,
-        "amp": float(amp_no_dc[peak_idx]),  # 返回原始幅值，非截断后
+        "amp": float(amp_no_dc[peak_idx]),  # Returnsrawamplitudevalue，not post-truncation
         "phase": float(phase_no_dc[peak_idx]),
         "top_lambdas_m": top_lams,
         "top_freqs": top_freqs,
@@ -223,9 +223,9 @@ def dominant_wavelength(x: np.ndarray, step_m: float,
 def phase_difference_at_frequency(
     x: np.ndarray, y: np.ndarray, step_m: float, freq: float,
 ) -> float:
-    """计算两信号在指定频率处的相位差 (度)。
+    """Compute phase difference (degrees) between two signals at a given frequency.
 
-    返回 phi_y - phi_x，范围 [-180, 180]。
+    Returns phi_y - phi_x，range [-180, 180]。
     """
     sx = fft_spectrum(x, step_m=step_m, detrend=True)
     sy = fft_spectrum(y, step_m=step_m, detrend=True)
@@ -242,17 +242,17 @@ def cross_correlation_lag(
     x: np.ndarray, y: np.ndarray, step_m: float,
     max_lag_m: float | None = None,
 ) -> Dict[str, float]:
-    """计算两信号的互相关峰值滞后。
+    """Compute cross-correlation peak lag between two signals.
 
-    参数
+    Parameters
     ------
-    x, y : 等长 1-D 信号
-    step_m : 采样间距 (m)
-    max_lag_m : 最大搜索滞后距离
+    x, y : Equal-length 1-D signals
+    step_m : Sampling spacing (m)
+    max_lag_m : Maximum lag search distance
 
-    返回
+    Returns
     ------
-    {"lag_m": 峰值滞后 (m), "corr": 峰值归一化互相关系数}
+    {"lag_m": peak lag (m), "corr": peakvaluenormalizedcrosscorrelation coefficient}
     """
     x = _as_1d_float(x)
     y = _as_1d_float(y)
@@ -274,11 +274,11 @@ def cross_correlation_lag(
 
 
 def autocorr_length_scales(x: np.ndarray, step_m: float) -> Dict[str, float]:
-    """计算自相关长度尺度。
+    """Compute autocorrelation length scales.
 
-    返回
+    Returns
     ------
-    {"e_folding_m": e-折叠长度, "integral_scale_m": 积分尺度, "n": 有效点数}
+    {"e_folding_m": e-foldlengthdegrees, "integral_scale_m": integralscaledegrees, "n": effectivepointsnumber}
     """
     x = _as_1d_float(x)
     x = x[np.isfinite(x)]
@@ -292,11 +292,11 @@ def autocorr_length_scales(x: np.ndarray, step_m: float) -> Dict[str, float]:
                 "integral_scale_m": float("nan"), "n": int(x.size)}
     acf = np.correlate(x, x, mode="full")[x.size - 1:]
     acf = acf / float(acf[0])
-    # e-folding 长度
+    # e-folding lengthdegrees
     thr = float(np.exp(-1.0))
     below = np.where(acf <= thr)[0]
     e_fold = float(below[0]) * float(step_m) if below.size > 0 else float("nan")
-    # 积分尺度（到第一个零交叉）
+    # integralscaledegrees（tofirstcountzerocrossing）
     neg = np.where(acf < 0)[0]
     kmax = int(neg[0]) if neg.size > 0 else int(acf.size)
     integral = float(np.sum(acf[1:kmax])) * float(step_m) if kmax > 1 else float("nan")
@@ -304,57 +304,57 @@ def autocorr_length_scales(x: np.ndarray, step_m: float) -> Dict[str, float]:
 
 
 # ---------------------------------------------------------------------------
-# 高级分析：单年 trunk
+# Advanced analysis: single-year trunk
 # ---------------------------------------------------------------------------
 
 @dataclass
 class SpectralResult:
-    """单年 trunk 谱分析结果。"""
+    """Single-year trunk spectral analysis result."""
     year: int
     trunk_length_km: float
     n_points: int
     step_m: float
-    # B(s) 谱
-    B_lambda_m: float       # B 主波长
-    B_freq: float           # B 主频率
-    B_amp: float            # B 主幅度
-    B_efold_m: float        # B e-folding 自相关长度
-    B_integral_m: float     # B 积分自相关尺度
-    B_mean: float           # B 均值
-    B_std: float            # B 标准差
-    # C(s) 谱
-    C_lambda_m: float       # C 主波长
-    C_freq: float           # C 主频率
-    C_amp: float            # C 主幅度
-    C_efold_m: float        # C e-folding 自相关长度
-    C_integral_m: float     # C 积分自相关尺度
-    C_mean: float           # C 均值 (应接近 0)
-    C_std: float            # C 标准差
-    # B-C 关系
-    BC_phase_deg: float     # C 主频率处 B-C 相位差 (度)
-    BC_lag_m: float         # B-C 互相关峰值滞后 (m)
-    BC_corr: float          # B-C 互相关峰值系数
+    # B(s) spectrum
+    B_lambda_m: float       # B dominant wavelength
+    B_freq: float           # B peak frequency
+    B_amp: float            # B peak amplitude
+    B_efold_m: float        # B e-folding autocorrelation length
+    B_integral_m: float     # B integral autocorrelation scale
+    B_mean: float           # B mean
+    B_std: float            # B standard deviation
+    # C(s) spectrum
+    C_lambda_m: float       # C dominant wavelength
+    C_freq: float           # C peak frequency
+    C_amp: float            # C peak amplitude
+    C_efold_m: float        # C e-folding autocorrelation length
+    C_integral_m: float     # C integral autocorrelation scale
+    C_mean: float           # C mean (should be near 0)
+    C_std: float            # C standard deviation
+    # B-C relation
+    BC_phase_deg: float     # C peak frequencyat B-C phasedifference (degrees)
+    BC_lag_m: float         # B–C cross-correlation peak lag (m)
+    BC_corr: float          # B–C cross-correlation peak coefficient
 
 
 def analyze_single_trunk(csv_path: Path | str,
                          step_m: float | None = None,
                          max_lag_km: float = 30.0,
                          ) -> SpectralResult:
-    """对单个 trunk CSV 执行完整谱分析。
+    """Run full spectral analysis on a single trunk CSV.
 
-    参数
+    Parameters
     ------
-    csv_path : trunk CSV 路径 (columns: s_m, lon, lat, B_m, C_1m)
-    step_m : 均匀化间距 (m)，None 则自动取中位间距
-    max_lag_km : 互相关最大搜索滞后 (km)
+    csv_path : Trunk CSV path (columns: s_m, lon, lat, B_m, C_1m)
+    step_m : Uniform spacing (m); if None, use median spacing automatically
+    max_lag_km : Cross-correlation maximum lag search (km)
 
-    返回
+    Returns
     ------
     SpectralResult dataclass
     """
     csv_path = Path(csv_path)
     df = pd.read_csv(csv_path)
-    # 提取年份
+    # extractYear
     stem = csv_path.stem  # e.g. Gaocun-Sunkou_2016_trunk_0
     year = int(stem.split("_")[1])
 
@@ -362,27 +362,27 @@ def analyze_single_trunk(csv_path: Path | str,
     B_raw = np.asarray(df["B_m"].values, dtype=float)
     C_raw = np.asarray(df["C_1m"].values, dtype=float)
 
-    # 均匀化插值
+    # uniform interpolation
     s_B, B_uni, step = _interpolate_uniform(s_raw, B_raw, step_m)
     _, C_uni, _ = _interpolate_uniform(s_raw, C_raw, step)
 
-    # 确保等长（取较短者）
+    # ensureetc.length（take shorter）
     n = min(B_uni.size, C_uni.size)
     B_uni, C_uni = B_uni[:n], C_uni[:n]
     s_uni = s_B[:n]
 
     trunk_km = float(s_uni[-1] - s_uni[0]) / 1000.0 if n > 1 else 0.0
 
-    # B 谱分析
+    # B spectrumanalyze
     domB = dominant_wavelength(B_uni, step_m=step)
     scB = autocorr_length_scales(B_uni, step_m=step)
 
-    # C 谱分析
+    # C spectrumanalyze
     domC = dominant_wavelength(C_uni, step_m=step)
     scC = autocorr_length_scales(C_uni, step_m=step)
 
-    # B-C 互谱
-    # 在 C 的主频率处计算 B-C 相位差
+    # B-C crossspectrum
+    # at C dominant frequencyatcompute B-C phasedifference
     freq_C = float(domC["freq"])
     if np.isfinite(freq_C) and freq_C > 0:
         bc_phase = phase_difference_at_frequency(
@@ -421,7 +421,7 @@ def analyze_single_trunk(csv_path: Path | str,
 
 def _save_spectrum_csv(spec: Dict[str, np.ndarray], out_path: Path,
                        label: str) -> None:
-    """保存单个信号的 FFT 频谱到 CSV。"""
+    """Save FFT spectrum for a single signal to CSV."""
     if spec["freq"].size == 0:
         return
     df = pd.DataFrame({
@@ -435,7 +435,7 @@ def _save_spectrum_csv(spec: Dict[str, np.ndarray], out_path: Path,
 
 
 # ---------------------------------------------------------------------------
-# 批量分析
+# Batch analysis
 # ---------------------------------------------------------------------------
 
 def analyze_all_trunks(
@@ -445,17 +445,17 @@ def analyze_all_trunks(
     step_m: float | None = None,
     save_spectra: bool = True,
 ) -> pd.DataFrame:
-    """批量分析所有年份的 trunk 数据。
+    """Batch analysisallYear trunk numberaccording to。
 
-    参数
+    Parameters
     ------
-    trunk_dir : trunk CSV 目录
-    out_dir : 输出目录
-    years : 要分析的年份列表，None=全部
-    step_m : 均匀化间距
-    save_spectra : 是否保存每年的功率谱 CSV
+    trunk_dir : trunk CSV directory
+    out_dir : Outputsdirectory
+    years : toanalyzeYearcolumntable，None=all
+    step_m : uniform spacing
+    save_spectra : Whether to save per-year power spectrum CSV
 
-    返回
+    Returns
     ------
     DataFrame with one row per year, columns from SpectralResult fields
     """
@@ -463,7 +463,7 @@ def analyze_all_trunks(
     out_dir = out_dir or SPECTRAL_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 发现 trunk 文件
+    # Discover trunk files
     pattern = "Gaocun-Sunkou_*_trunk_0.csv"
     csvs = sorted(trunk_dir.glob(pattern))
     if not csvs:
@@ -484,7 +484,7 @@ def analyze_all_trunks(
             rows.append({f.name: getattr(result, f.name)
                          for f in fields(result)})
 
-            # 保存单年频谱
+            # Save per-year spectrum
             if save_spectra:
                 df_raw = pd.read_csv(csv_path)
                 s_raw = np.asarray(df_raw["s_m"].values, dtype=float)
@@ -503,7 +503,7 @@ def analyze_all_trunks(
 
         except Exception as exc:
             print(f"  [{year}] ERROR: {exc}", flush=True)
-            # 填充 NaN 行
+            # Fill NaN rows
             row = {"year": year}
             for f in fields(SpectralResult):
                 if f.name != "year":
@@ -526,8 +526,8 @@ def analyze_all_trunks(
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    """命令行入口。"""
-    # Windows UTF-8 安全输出
+    """Command-line entry point."""
+    # Windows UTF-8 safeOutputs
     if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
 
@@ -551,7 +551,7 @@ def main() -> None:
         save_spectra=not args.no_spectra,
     )
 
-    # 打印摘要统计
+    # Print summary statistics
     print("\n--- Summary Statistics ---", flush=True)
     for col in ["B_lambda_m", "C_lambda_m", "BC_lag_m", "BC_corr",
                 "B_efold_m", "C_efold_m", "B_mean", "B_std"]:

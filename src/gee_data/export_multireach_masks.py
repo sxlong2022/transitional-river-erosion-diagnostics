@@ -1,10 +1,10 @@
 """
-多河段年度掩膜导出到 Google Drive (水体掩膜 或 活动河槽掩膜)
+Multi-reach annual mask export to Google Drive (water mask or active channel mask)
 
-支持导出纯水体掩膜 (DSWE) 或活动河槽掩膜 (Active Channel = Water + Bare Sand)。
-使用 Jones DSWE 方法从 Landsat Collection 2 计算水体，通过 NDVI 辅助提取裸沙。
+Supports exporting pure water masks (DSWE) or active channel masks (Active Channel = Water + Bare Sand).
+Compute water using the Jones DSWE method from Landsat Collection 2, with NDVI-assisted bare sand extraction.
 
-使用方法：
+Usage:
     python -m src.gee_data.export_multireach_masks --site Gaocun-Sunkou --mask-type active_channel
     python -m src.gee_data.export_multireach_masks --site Yellowstone --mask-type water
 """
@@ -21,11 +21,11 @@ import ee
 
 
 # =====================================================================================
-# === GEE 初始化 ======================================================================
+# === GEE initialization ======================================================================
 # =====================================================================================
 
 def initialize_gee():
-    """初始化 Google Earth Engine。"""
+    """Initialize Google Earth Engine."""
     try:
         ee.Initialize(project="hip-apricot-453400-m1")
         print("Google Earth Engine initialized successfully.")
@@ -37,7 +37,7 @@ def initialize_gee():
 
 
 # =====================================================================================
-# === 边界多边形定义 ==================================================================
+# === Boundary polygon definition ==================================================================
 # =====================================================================================
 
 from src.config import REACHES
@@ -45,16 +45,16 @@ from src.config import REACHES
 DATA_ROOT = Path(__file__).resolve().parent.parent.parent / "data"
 
 def get_roi(site: str = "Gaocun-Sunkou") -> ee.Geometry:
-    """从本地 Shapefile 或 GeoJSON 读取站点边界并转换为 EE Geometry。
+    """fromlocal Shapefile or GeoJSON read sitepointsboundary convertas EE Geometry。
 
-    查找顺序（优先使用 filtered 版本）：
+    Search order (prefer filtered version):
         1. data/GIS/{site}/{site_compact}_boundary_filtered.shp
         ...
-        7. 备用经纬度硬编码矩形框 (来自 config.py)
+        7. Fallback lat/lon hard-coded bbox (from config.py)
     """
     gis_dir = DATA_ROOT / "GIS"
 
-    # --- 尝试 Shapefile ---
+    # --- Try Shapefile ---
     site_compact = site.replace("-", "")
     shp_candidates = [
         gis_dir / site / f"{site_compact}_boundary_filtered.shp",
@@ -66,7 +66,7 @@ def get_roi(site: str = "Gaocun-Sunkou") -> ee.Geometry:
         if shp_path.exists():
             return _load_shp_roi(shp_path)
 
-    # --- 尝试 GeoJSON ---
+    # --- Try GeoJSON ---
     geojson_candidates = [
         gis_dir / site / f"{site_compact}_boundary_filtered.geojson",
         gis_dir / site / f"{site_compact}_boundary.geojson",
@@ -77,7 +77,7 @@ def get_roi(site: str = "Gaocun-Sunkou") -> ee.Geometry:
         if geojson_path.exists():
             return _load_geojson_roi(geojson_path)
 
-    # --- 备用矩形框 (从 config.py 读取) ---
+    # --- Fallback bbox (from config.py) ---
     print(f"WARNING: No boundary file found in {gis_dir}")
     print(f"  Searched: {', '.join(str(p.name) for p in shp_candidates + geojson_candidates)}")
     
@@ -98,7 +98,7 @@ def get_roi(site: str = "Gaocun-Sunkou") -> ee.Geometry:
 
 
 def _load_shp_roi(shp_path: Path) -> ee.Geometry:
-    """从 Shapefile 读取 ROI 多边形。"""
+    """Read ROI polygon from Shapefile."""
     try:
         import fiona
     except ImportError:
@@ -120,7 +120,7 @@ def _load_shp_roi(shp_path: Path) -> ee.Geometry:
 
 
 def _load_geojson_roi(geojson_path: Path) -> ee.Geometry:
-    """从 GeoJSON 文件读取 ROI 多边形。"""
+    """Read ROI polygon from GeoJSON file."""
     import json
 
     print(f"Using GeoJSON ROI: {geojson_path}")
@@ -128,7 +128,7 @@ def _load_geojson_roi(geojson_path: Path) -> ee.Geometry:
     with open(geojson_path, encoding="utf-8") as f:
         data = json.load(f)
 
-    # GeoJSON 可能是 FeatureCollection 或 Feature 或裸 Geometry
+    # GeoJSON may be FeatureCollection or Feature orbare Geometry
     if data.get("type") == "FeatureCollection":
         features = data.get("features", [])
         if not features:
@@ -137,7 +137,7 @@ def _load_geojson_roi(geojson_path: Path) -> ee.Geometry:
     elif data.get("type") == "Feature":
         geom = data.get("geometry")
     else:
-        geom = data  # 裸 Geometry
+        geom = data  # bare Geometry
 
     if geom is None:
         raise ValueError(f"GeoJSON geometry is null: {geojson_path}")
@@ -146,14 +146,14 @@ def _load_geojson_roi(geojson_path: Path) -> ee.Geometry:
 
 
 def _geom_dict_to_ee(geom: dict, source: str) -> ee.Geometry:
-    """将 GeoJSON-style geometry dict 转换为 ee.Geometry.Polygon。"""
+    """Convert GeoJSON-style geometry dict to ee.Geometry.Polygon."""
     gtype = geom.get("type")
     coords = geom.get("coordinates")
 
     if gtype == "Polygon":
         outer = coords[0]
     elif gtype == "MultiPolygon":
-        # 取最大多边形（面积最大的外环）
+        # Take largest polygon (outer ring with largest area)
         outer = max(coords, key=lambda poly: len(poly[0]))[0]
     else:
         raise ValueError(f"Unsupported geometry type '{gtype}' in {source}")
@@ -163,16 +163,16 @@ def _geom_dict_to_ee(geom: dict, source: str) -> ee.Geometry:
 
 
 # =====================================================================================
-# === Jones DSWE 及活动河槽掩膜计算 ===================================================
+# === Jones DSWE and active channel mask computation ===================================================
 # =====================================================================================
 
 def compute_mask(image, water_level: int = 2, mask_type: str = "water"):
     """
-    计算掩膜 (水体掩膜 或 活动河槽掩膜)。
+    Compute mask (water mask or active channel mask).
 
-    参数:
-    mask_type: "water" (仅水体) 或 "active_channel" (水体 + 裸露沙洲)
-    water_level: DSWE 水位置信度等级 (1-4)
+    Parameters:
+    mask_type: "water" (water only) or "active_channel" (water + exposed sand bars)
+    water_level: DSWE water confidence level (1-4)
     """
     image = ee.Image(image)
 
@@ -236,7 +236,7 @@ def compute_mask(image, water_level: int = 2, mask_type: str = "water"):
     water_mask = dswe.gte(1).And(dswe.lte(water_level))
     
     if mask_type == "active_channel":
-        # 提取裸沙：NDVI < 0.2 且不被判定为水体的像素
+        # Extract bare sand: pixels with NDVI < 0.2 and not classified as water
         bare_sand = ndvi.lt(0.2).And(water_mask.Not())
         final_mask = water_mask.Or(bare_sand)
         return final_mask.rename("active_channel_mask")
@@ -246,7 +246,7 @@ def compute_mask(image, water_level: int = 2, mask_type: str = "water"):
 
 def get_landsat_collection(year: int, roi: ee.Geometry,
                            start_date: str, end_date: str):
-    """获取指定年份的 Landsat Collection 2 Level-2 数据。"""
+    """get specifiedYear Landsat Collection 2 Level-2 numberaccording to。"""
 
     if year <= 1984:
         collection_id = "LANDSAT/LT04/C02/T1_L2"
@@ -297,13 +297,13 @@ def get_landsat_collection(year: int, roi: ee.Geometry,
 
 
 def scale_landsat(image):
-    """应用 Landsat C2 L2 缩放因子。"""
+    """Apply Landsat C2 L2 scaling factors."""
     optical = image.select("SR_B.").multiply(0.0000275).add(-0.2)
     return optical.copyProperties(image, ["system:time_start"])
 
 
 def mask_clouds(image):
-    """使用 QA_PIXEL 进行云掩膜；若影像不含 QA_PIXEL 则原样返回。"""
+    """use QA_PIXEL for cloud masking；ifimagenotcontains QA_PIXEL return as-isReturns。"""
     image = ee.Image(image)
     band_names = image.bandNames()
     qa_exists = band_names.contains("QA_PIXEL")
@@ -323,7 +323,7 @@ def mask_clouds(image):
 
 
 # =====================================================================================
-# === 主导出函数 ======================================================================
+# === Main export function ======================================================================
 # =====================================================================================
 
 def export_annual_masks(
@@ -335,22 +335,22 @@ def export_annual_masks(
     drive_folder: str = "River_Masks",
 ):
     """
-    导出年度水体/活动河槽掩膜到 Google Drive。
+    Export annual water/active channel masks to Google Drive.
 
-    参数
+    Parameters
     ------
     site : str
-        站点名称，默认 "Gaocun-Sunkou"。
+        Site name, default "Gaocun-Sunkou".
     start_year : int
-        起始年份。
+        startYear。
     end_year : int
-        结束年份。
+        endYear。
     water_level : int
-        DSWE 水体置信度等级 (1-4)。
+        DSWE water confidence level (1-4).
     mask_type : str
-        "water" 或 "active_channel"。
+        "water" or "active_channel".
     drive_folder : str
-        Google Drive 目标文件夹名。
+        Google Drive target folder name.
     """
     roi = get_roi(site)
 
@@ -420,7 +420,7 @@ def export_annual_masks(
 
 
 # =====================================================================================
-# === CLI 入口 ========================================================================
+# === CLI entry point ========================================================================
 # =====================================================================================
 
 def main():

@@ -1,9 +1,9 @@
-"""OS 稳定性诊断模块：从水力参数诊断河道砂洲不稳定性。
+"""OS Stability Diagnostic Module: diagnosing channel bar instability from hydraulic parameters.
 
-将 Route B 的 OS 稳定性求解封装为可重复调用的诊断接口。
-支持单点诊断、时间序列批量诊断、空间剖面批量诊断。
+Encapsulates the Route B OS stability solver into a repeatable diagnostic interface.
+Supports single-point, time-series batch, and spatial-profile batch diagnostics.
 
-典型用法::
+typicalUsage::
 
     from src.diagnostics import diagnose_stability
     result = diagnose_stability(beta=132.0, Fr=0.257, Cf=0.00176, nu_curvature=0.004)
@@ -42,42 +42,42 @@ from src.stability.run_beta_sweep import (  # noqa: E402
 
 
 # =====================================================================
-# 数据类
+# Data classes
 # =====================================================================
 
 @dataclasses.dataclass
 class StabilityResult:
-    """OS 稳定性诊断结果。
+    """OS stability diagnostic result.
 
-    属性
+    attributes
     ------
     omega_i_max : float
-        最大时间增长率（无量纲）。
+        Maximum temporal growth rate (dimensionless).
     alpha_crit : float
-        临界波数（对应最大增长率的 alpha）。
+        Critical wavenumber (alpha at maximum growth rate).
     c_phase : float
-        临界波数处的相速度 c_r。
+        Phase velocity c_r at critical wavenumber.
     lambda_crit : float
-        临界波长（以水深 H 为单位） = 2*pi / alpha_crit。
+        Critical wavelength (in water-depth units) = 2*pi / alpha_crit.
     lambda_crit_m : float
-        临界波长（米），需提供 D_m 方可计算；否则为 NaN。
+        Critical wavelength (meters), requires D_m; NaN otherwise.
     stability_class : str
-        稳定性分类：strongly_unstable / weakly_unstable /
+        stability class：strongly_unstable / weakly_unstable /
         near_marginal / stable。
     curvature_enhancement : float
-        曲率导致的增长率增幅百分比。
+        Percentage growth-rate increase due to curvature.
     nu_beta_product : float
-        弯曲参数 = nu * beta (= B / R)。
+        curvatureParameters = nu * beta (= B / R)。
     mode_type : str
-        模态类型：short_wave / transitional / long_wave_bend。
+        Mode type: short_wave / transitional / long_wave_bend.
     beta : float
-        宽深比 B / H。
+        Width-to-depth ratio B / H.
     Fr : float
-        Froude 数。
+        Froude number。
     Cf : float
-        摩阻系数。
+        Friction coefficient.
     nu_curvature : float
-        曲率参数 H / R。
+        curvatureParameters H / R。
     """
 
     omega_i_max: float
@@ -97,24 +97,24 @@ class StabilityResult:
 
 @dataclasses.dataclass
 class AlphaSweepResult:
-    """OS alpha-sweep 完整结果，包含 omega_i(alpha) 曲线与不稳定波数范围。
+    """OS alpha-sweep complete results, including omega_i(alpha) curve and unstable wavenumber range.
 
-    属性
+    attributes
     ------
     alpha_arr : np.ndarray
-        波数数组。
+        Wavenumber array.
     omega_i_arr : np.ndarray
-        各波数对应的最大时间增长率。
+        Maximum temporal growth rate at each wavenumber.
     c_r_arr : np.ndarray
-        各波数对应的相速度。
+        Phase velocity at each wavenumber.
     alpha_unstable_min : float
-        不稳定波数范围下界（omega_i > 0 的最小 alpha），无则 NaN。
+        Lower bound of unstable wavenumber range (smallest alpha with omega_i > 0), NaN if none.
     alpha_unstable_max : float
-        不稳定波数范围上界（omega_i > 0 的最大 alpha），无则 NaN。
+        Upper bound of unstable wavenumber range (largest alpha with omega_i > 0), NaN if none.
     n_unstable : int
-        不稳定波数采样点数。
+        Number of unstable wavenumber samples.
     stability_result : StabilityResult
-        对应的单点诊断结果（峰值信息）。
+        Corresponding single-point diagnostic result (peak info).
     """
 
     alpha_arr: np.ndarray
@@ -127,7 +127,7 @@ class AlphaSweepResult:
 
 
 # =====================================================================
-# 分类阈值
+# Classification thresholds
 # =====================================================================
 
 _STABILITY_THRESHOLDS = {
@@ -139,7 +139,7 @@ _STABILITY_THRESHOLDS = {
 
 
 def _classify_stability(omega_i: float) -> str:
-    """根据增长率 omega_i 分类稳定性。"""
+    """by growth rate omega_i classify stability。"""
     if not np.isfinite(omega_i):
         return "unknown"
     if omega_i > _STABILITY_THRESHOLDS["strongly_unstable"]:
@@ -152,7 +152,7 @@ def _classify_stability(omega_i: float) -> str:
 
 
 def _classify_mode(alpha_crit: float) -> str:
-    """根据临界波数分类模态类型。"""
+    """peraccording tocriticalwavenumbernumberclassify mode type。"""
     if not np.isfinite(alpha_crit):
         return "unknown"
     if alpha_crit > 0.3:
@@ -163,7 +163,7 @@ def _classify_mode(alpha_crit: float) -> str:
 
 
 # =====================================================================
-# 核心诊断函数
+# Core diagnostic function
 # =====================================================================
 
 def diagnose_stability(
@@ -179,35 +179,35 @@ def diagnose_stability(
     D_m: float | None = None,
     return_alpha_sweep: bool = False,
 ) -> StabilityResult | AlphaSweepResult:
-    """对给定水力参数诊断 OS 砂洲不稳定性。
+    """forgivenconventionwaterhydraulicParametersdiagnosis OS bar instability。
 
-    参数
+    Parameters
     ------
     beta : float
-        宽深比 B / H。
+        Width-to-depth ratio B / H.
     Fr : float
-        Froude 数。
+        Froude number。
     Cf : float
-        摩阻系数（能量法）。
+        Friction coefficient (energy method).
     nu_curvature : float
-        曲率参数 H/R，默认 0（纯直河段 OS）。
+        curvatureParameters H/R，default 0（straight reach OS）。
     alpha_range : tuple
-        波数扫描范围 (alpha_min, alpha_max)。
+        Wavenumber sweep range (alpha_min, alpha_max).
     n_alpha : int
-        波数采样点数。
+        wavenumbernumbersamplepointsnumber。
     N_cheb : int
-        Chebyshev 配点法阶数。
+        Chebyshev collocation method order.
     profile_mode : str
-        基流剖面模式。
+        Base-flow profile mode.
     A_scour : float
-        冲刷放大系数。
+        Scour amplification coefficient.
     D_m : float or None
-        物理水深（米），用于将波长转换为米。
+        Physical water depth (m), for converting wavelength to meters.
     return_alpha_sweep : bool
-        若为 True，返回 AlphaSweepResult（含完整 omega_i(alpha) 曲线
-        和不稳定波数范围）；否则返回 StabilityResult（仅峰值）。
+        if True，Returns AlphaSweepResult（containsfull omega_i(alpha) curve
+        andnotstableconventionwavenumbernumberrange）；otherwiseReturns StabilityResult（peak only）。
 
-    返回
+    Returns
     ------
     StabilityResult or AlphaSweepResult
     """
@@ -351,7 +351,7 @@ def diagnose_stability(
 
 
 # =====================================================================
-# 批量诊断：时间序列
+# Batch diagnostics: time series
 # =====================================================================
 
 def diagnose_timeseries(
@@ -362,23 +362,23 @@ def diagnose_timeseries(
     Cf_col: str = "Cf_energy",
     **kwargs,
 ) -> list[dict]:
-    """对水力参数时间序列逐年运行 OS 诊断。
+    """forwaterhydraulicParameterswhenperiodprofilecolumnperyearsRun OS diagnosis。
 
-    参数
+    Parameters
     ------
     csv_path : str or Path
-        时间序列 CSV 路径（需含 year, beta, Fr, Cf_energy 列）。
+        Time-series CSV path (must contain year, beta, Fr, Cf_energy columns).
     nu_curvature : float
-        曲率参数，默认 0.004。
+        curvatureParameters，default 0.004。
     beta_col, Fr_col, Cf_col : str
-        列名映射。
+        column namesmapping。
     **kwargs
-        传递给 diagnose_stability 的其他参数。
+        passed to diagnose_stability other kwargs forParameters。
 
-    返回
+    Returns
     ------
     list[dict]
-        每行为一年的诊断结果 + year 字段。
+        One row per year: diagnostic result + year field.
     """
     csv_path = Path(csv_path)
     if not csv_path.exists():
@@ -412,7 +412,7 @@ def diagnose_timeseries(
 
 
 # =====================================================================
-# 批量诊断：空间剖面
+# Batch diagnostics: spatial profile
 # =====================================================================
 
 def diagnose_spatial(
@@ -424,23 +424,23 @@ def diagnose_spatial(
     distance_col: str = "dist_km",
     **kwargs,
 ) -> list[dict]:
-    """对空间剖面逐断面运行 OS 诊断。
+    """forspatialprofilepercross-sectionsurfaceRun OS diagnosis。
 
-    参数
+    Parameters
     ------
     csv_path : str or Path
-        空间 CSV 路径（需含 dist_km, beta, Fr, Cf_energy 列）。
+        Spatial CSV path (must contain dist_km, beta, Fr, Cf_energy columns).
     nu_curvature : float
-        曲率参数，默认 0.004。
+        curvatureParameters，default 0.004。
     distance_col : str
-        距离列名。
+        distancecolumn names。
     **kwargs
-        传递给 diagnose_stability 的其他参数。
+        passed to diagnose_stability other kwargs forParameters。
 
-    返回
+    Returns
     ------
     list[dict]
-        每行为一个断面的诊断结果 + dist_km 字段。
+        One row per cross-section: diagnostic result + dist_km field.
     """
     csv_path = Path(csv_path)
     if not csv_path.exists():

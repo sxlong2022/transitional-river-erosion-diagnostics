@@ -1,7 +1,7 @@
-"""从水体掩膜提取左右岸线边界的多边形与折线。
+"""Extract left and right bankline boundaries as polylines and polygons from water masks.
 
-提取每年 Active Channel 掩膜的外部轮廓，
-用于支持基于面积法 (Area-based) 的岸线迁移率计算。
+Extract outeroutline of the annual Active Channel mask,
+to support area-based bankline migration rate computation.
 """
 from __future__ import annotations
 
@@ -19,39 +19,39 @@ except ImportError:
 
 
 def extract_active_channel_polygon(mask_path: str | Path) -> Polygon | MultiPolygon | None:
-    """从二值栅格中提取最大连通水体/活动槽的多边形边界。
+    """Extract polygon boundary of the largest connected water body/active channel from a binary raster.
 
-    参数
+    Parameters
     ------
     mask_path : str | Path
-        掩膜文件路径。掩膜中 >0 的像元被视为活动河槽。
+        Mask file path. Pixels with value >0 are treated as active channel.
 
-    返回
+    Returns
     ------
     geom : Polygon | MultiPolygon
-        代表河流主槽外部边界的地理多边形（采用栅格地理坐标）。
+        Geographic polygon representing the outer boundary of the main river channel (in raster geographic coordinates).
     """
     if rasterio is None:
-        raise ImportError("需要安装 rasterio 和 shapely 库才能提取岸线多边形。")
+        raise ImportError("rasterio and shapely libraries are required for extracting bankline polygons.")
         
     with rasterio.open(mask_path) as src:
         mask = src.read(1)
         transform = src.transform
         
-    # 提取连通域多边形
-    # 将大于 0 的值作为前景
+    # Extract connected-component polygons
+    # Treat values > 0 as foreground
     mask_binary = (mask > 0).astype("uint8")
     
     if np.sum(mask_binary) == 0:
         return None
 
-    # 生成多边形集合
+    # generate polygon collection
     geoms = []
     for geom_dict, val in shapes(mask_binary, mask=(mask_binary==1), transform=transform):
-        # 忽略极小面积的碎片（例如小于 10 个像元）
+        # Ignore very small-area fragments (e.g., fewer than 10 pixels)
         poly = Polygon(geom_dict["coordinates"][0])
         if poly.area > (10 * transform[0] * -transform[4]):
-            # 构建带孔洞的多边形
+            # Construct polygon with holes
             if len(geom_dict["coordinates"]) > 1:
                 interiors = geom_dict["coordinates"][1:]
                 poly = Polygon(geom_dict["coordinates"][0], interiors)
@@ -60,10 +60,10 @@ def extract_active_channel_polygon(mask_path: str | Path) -> Polygon | MultiPoly
     if not geoms:
         return None
         
-    # 融合所有重叠多边形
+    # Merge all overlapping polygons
     merged = unary_union(geoms)
     
-    # 提取最大的主多边形（过滤掉孤立小水洼）
+    # Extract the largest main polygon (filter out isolated small puddles)
     if isinstance(merged, MultiPolygon):
         main_poly = max(merged.geoms, key=lambda p: p.area)
     else:
@@ -77,21 +77,21 @@ def extract_left_right_banklines(
     inlet_pt: tuple[float, float],
     outlet_pt: tuple[float, float]
 ) -> tuple[LineString, LineString]:
-    """将闭合的河道多边形边界拆分为左岸和右岸线。
+    """Split the closed river-polygon boundary into left and right banklines.
 
-    拓扑学鲁棒判定法：
-    1. 将多边形强制转换为逆时针 (CCW) 方向。
-    2. 对于 CCW 多边形，沿边界行进时内部始终在左侧。
-    3. 因此，从 inlet 沿 CCW 边界走到 outlet 的路径，其左侧是河道内部，这正是“左岸”的定义（顺水流方向，河道在左）。
-    4. 同理，从 outlet 沿 CCW 边界走回 inlet 的路径是右岸。
+    Topologically robust determination method:
+    1. Force polygon to counter-clockwise (CCW) orientation.
+    2. For a CCW polygon, the interior is always on the left when traversing the boundary.
+    3. therefore，from inlet sorted along CCW boundary walk to outlet path，its left side is the channel interior，this is exactly“left bank”conventiondefinition（downstream direction，channelatleft）。
+    4. Similarly, from outlet to inlet along the CCW boundary is the right bank.
 
-    参数
+    Parameters
     ------
     river_poly : Polygon
     inlet_pt : tuple[float, float]
     outlet_pt : tuple[float, float]
 
-    返回
+    Returns
     ------
     left_bank, right_bank : LineString
     """
@@ -100,9 +100,9 @@ def extract_left_right_banklines(
     from shapely.ops import substring, linemerge
 
     if Polygon is None:
-        raise ImportError("需要安装 shapely。")
+        raise ImportError("requires shapely。")
 
-    # 强制外环为逆时针 (CCW)
+    # Force outer ring to be counter-clockwise (CCW)
     ccw_poly = orient(river_poly, sign=1.0)
     boundary = ccw_poly.exterior
     
@@ -112,31 +112,31 @@ def extract_left_right_banklines(
     d_in = boundary.project(p_in)
     d_out = boundary.project(p_out)
     
-    # 拓扑规律：
-    # CCW 多边形边界的内侧（水体）始终在前进方向的左侧。
-    # 顺水流方向是从 inlet 到 outlet。
-    # - 沿着右岸顺流而下时，水体在左侧，这与 CCW 路径方向一致。因此，从 d_in 沿 CCW 走向 d_out 的路径是右岸。
-    # - 沿着左岸顺流而下时，水体在右侧，这与 CCW 路径方向相反。因此，从 d_out 沿 CCW 走向 d_in 的路径是左岸。
+    # Topological rule:
+    # For a CCW polygon boundary, the interior (water) is always on the left when moving forward.
+    # Flow direction is from inlet to outlet.
+    # - Moving downstream along the right bank, water is on the left, matching the CCW direction. Thus inlet→outlet along CCW gives the right bank.
+    # - Moving downstream along the left bank, water is on the right, opposite to CCW direction. Thus outlet→inlet along CCW gives the left bank.
     
     if d_in < d_out:
-        # d_in 到 d_out (不跨越0点) 是右岸
+        # d_in to d_out (not crossing0points) isright bank
         right_bank = substring(boundary, d_in, d_out)
         
-        # d_out 到 d_in (跨越0点) 是左岸 (CCW方向从outlet到inlet)
+        # d_out to d_in (crossing0points) isleft bank (CCWdirectionfromoutlettoinlet)
         left_part1 = substring(boundary, d_out, boundary.length)
         left_part2 = substring(boundary, 0, d_in)
         left_bank_ccw = LineString(list(left_part1.coords) + list(left_part2.coords)[1:])
     else:
         # d_in > d_out
-        # d_in 到 d_out (跨越0点) 是右岸
+        # d_in to d_out (crossing0points) isright bank
         right_part1 = substring(boundary, d_in, boundary.length)
         right_part2 = substring(boundary, 0, d_out)
         right_bank = LineString(list(right_part1.coords) + list(right_part2.coords)[1:])
         
-        # d_out 到 d_in (不跨越0点) 是左岸
+        # d_out to d_in (not crossing0points) isleft bank
         left_bank_ccw = substring(boundary, d_out, d_in)
         
-    # 左岸提取出来是从 outlet 到 inlet 的方向，需要反转为顺流方向 (inlet 到 outlet)
+    # Left-bank extraction runs from outlet to inlet; reverse to flow direction (inlet to outlet).
     left_bank = LineString(list(left_bank_ccw.coords)[::-1])
         
     return left_bank, right_bank

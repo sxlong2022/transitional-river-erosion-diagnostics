@@ -1,13 +1,13 @@
-"""bar_exposure — 沙坝暴露率 (Bar Exposure Ratio) 计算模块。
+"""Bar Exposure Ratio (BER) Computation Module.
 
-在活动河道掩膜 (Active Channel) 与水面掩膜 (Water) 的差值中提取
-裸露沙坝区域，量化每个弯道近岸处的沙坝暴露比例，揭示沙坝沉积
-与凹岸侵蚀的空间耦合关系。
+Extract exposed bar regions from the difference between Active Channel mask and Water mask,
+quantify the bar exposure ratio near each concave bank, and reveal the spatial coupling
+between bar sedimentation and concave-bank erosion.
 
-核心指标：
-    bar_fraction  = 近岸点落在裸露沙坝 (AC=1 & Water=0) 上的比例
-    water_fraction = 近岸点落在水面 (Water=1) 上的比例
-    ac_fraction   = 近岸点落在活动河道内 (AC=1) 的比例
+Core metrics:
+    bar_fraction  = near-bank points on exposed bar (AC=1 & Water=0) fraction
+    water_fraction = fraction of near-bank points on water surface (Water=1)
+    ac_fraction   = near-bank points inside the active channel (AC=1) fraction
 
 Reference: Subproject-3.5 Implementation Plan, Extension 2.
 """
@@ -26,23 +26,23 @@ def _resolve_mask_path(
     year: int,
     mask_type: str,
 ) -> Path:
-    """构造掩膜文件路径。
+    """Construct mask file path.
 
-    参数
+    Parameters
     ------
     mask_dir : Path
-        掩膜数据根目录 (e.g. data/GEOTIFFS/Yellowstone/)
+        Mask data root directory (e.g. data/GEOTIFFS/Yellowstone/)
     reach_name : str
-        河段名称 (e.g. 'Yellowstone')
+        Reach name (e.g. 'Yellowstone')
     year : int
-        年份
+        Year
     mask_type : str
-        掩膜类型: 'active_channel' 或 'water'
+        mask type: 'active_channel' or 'water'
 
-    返回
+    Returns
     ------
     Path
-        掩膜文件完整路径
+        Full path to the mask file
     """
     fname = f"{reach_name}_{year}_{mask_type}.tif"
     return mask_dir / fname
@@ -52,19 +52,19 @@ def sample_raster_at_points(
     raster_path: Path,
     coords: np.ndarray,
 ) -> np.ndarray:
-    """在 raster 上对一组坐标点进行采样。
+    """Sample raster values at a set of coordinate points.
 
-    参数
+    Parameters
     ------
     raster_path : Path
-        GeoTIFF 文件路径
+        GeoTIFF file path
     coords : np.ndarray, shape (N, 2)
-        坐标数组，每行 [x, y] (与 raster CRS 一致)
+        Coordinate array, each row [x, y] (consistent with raster CRS)
 
-    返回
+    Returns
     ------
     np.ndarray, shape (N,)
-        采样值 (nodata 位置返回 0)
+        sample values (nodata locationsReturns 0)
     """
     with rasterio.open(raster_path) as src:
         vals = np.array(
@@ -84,28 +84,28 @@ def compute_bar_exposure_points(
     y_col: str = "by",
     year_col: str = "year",
 ) -> pd.DataFrame:
-    """为 DataFrame 中每个点计算 AC/Water/Bar 采样值。
+    """Compute AC/Water/Bar sampled values for each point in the DataFrame.
 
-    对每个唯一年份，加载对应的 AC 和 Water mask，在 (x, y)
-    处采样，得到 ac_val, water_val, bar_val 三列。
+    for each unique year, load the corresponding AC and Water mask at (x, y)
+    sample to obtain ac_val, water_val, bar_val three columns.
 
-    参数
+    Parameters
     ------
     df : pd.DataFrame
-        含 bx, by, year 列的点数据
+        Point data containing bx, by, year columns
     mask_dir : Path or str
-        掩膜数据目录
+        Mask data directory
     reach_name : str
-        河段名称
+        Reach name
     x_col, y_col : str
-        坐标列名
+        Coordinate column names
     year_col : str
-        年份列名
+        Year column names
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        原始 df 加上 ac_val, water_val, bar_val 三列
+        Original df with added ac_val, water_val, bar_val columns
     """
     mask_dir = Path(mask_dir)
     result = df.copy()
@@ -140,28 +140,28 @@ def compute_bend_bar_exposure(
     df: pd.DataFrame,
     bend_id_col: str = "bend_id",
 ) -> pd.DataFrame:
-    """按弯道聚合沙坝暴露统计。
+    """Aggregate bar exposure statistics by bend.
 
-    参数
+    Parameters
     ------
     df : pd.DataFrame
-        含 bend_id, ac_val, water_val, bar_val 列（由
-        compute_bar_exposure_points 产出）
+        contains bend_id, ac_val, water_val, bar_val columns (produced by
+        compute_bar_exposure_points()）
     bend_id_col : str
-        弯道 ID 列名
+        Bend ID column name
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        每行一个弯道，列包括：
-        - n_total: 总采样点数
-        - n_ac: AC=1 的点数
-        - n_water: Water=1 的点数
-        - n_bar: Bar=1 的点数
-        - ac_fraction: AC=1 点占总数的比例
-        - water_fraction: Water=1 点占总数的比例
-        - bar_fraction: Bar=1 点占总数的比例
-        - bar_ratio_in_ac: AC 区域内的 bar 比例 = n_bar / n_ac
+        One row per bend, columns include:
+        - n_total: total sample count
+        - n_ac: AC=1 point count
+        - n_water: Water=1 point count
+        - n_bar: Bar=1 point count
+        - ac_fraction: AC=1 points as fraction of total
+        - water_fraction: Water=1 points as fraction of total
+        - bar_fraction: Bar=1 points as fraction of total
+        - bar_ratio_in_ac: AC within zone bar fraction = n_bar / n_ac
     """
     valid = df[df[bend_id_col] != -1].copy()
 
@@ -175,7 +175,7 @@ def compute_bend_bar_exposure(
     agg["ac_fraction"] = agg["n_ac"] / agg["n_total"]
     agg["water_fraction"] = agg["n_water"] / agg["n_total"]
     agg["bar_fraction"] = agg["n_bar"] / agg["n_total"]
-    # bar_ratio_in_ac: 仅在 AC 区域内的 bar 比例
+    # bar_ratio_in_ac: bar fraction within AC zone only
     agg["bar_ratio_in_ac"] = np.where(
         agg["n_ac"] > 0,
         agg["n_bar"] / agg["n_ac"],
@@ -190,21 +190,21 @@ def compute_reach_bar_summary(
     reach_name: str,
     years: list[int] | None = None,
 ) -> pd.DataFrame:
-    """计算整个河段每年的全局 bar ratio。
+    """Compute annual global bar ratio for the entire reach.
 
-    参数
+    Parameters
     ------
     mask_dir : Path or str
-        掩膜数据目录
+        Mask data directory
     reach_name : str
-        河段名称
+        Reach name
     years : list[int], optional
-        年份列表。若未指定，自动搜索目录中的 AC 文件。
+        Year column. If not specified, auto-search the directory for AC files.
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        每行一年: year, ac_pixels, water_pixels, bar_pixels, bar_ratio
+        One row per year: year, ac_pixels, water_pixels, bar_pixels, bar_ratio
     """
     mask_dir = Path(mask_dir)
 

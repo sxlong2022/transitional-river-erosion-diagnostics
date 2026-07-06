@@ -1,7 +1,7 @@
-"""弯道尺度聚合模块。
+"""Bend-Scale Aggregation Module.
 
-基于曲率零交叉 (curvature zero-crossing) 将子通道数据分割为独立弯道，
-并聚合每个弯道的水动力与侵蚀指标，用于 bend-scale 相关性分析。
+Segment subchannel data into independent bends using curvature zero-crossing,
+then aggregate hydrodynamic and erosion metrics per bend for bend-scale correlation analysis.
 """
 from __future__ import annotations
 
@@ -17,29 +17,29 @@ def segment_bends(
     s_col: str = "link_s",
     min_pts: int = 2,
 ) -> pd.DataFrame:
-    """基于曲率零交叉将点数据分割为弯道。
+    """Segment point data into bends based on curvature zero-crossing.
 
-    在每个 (year, bank, link_id) 组内，沿 s 排序后检测曲率符号翻转，
-    将连续同号的点段标记为同一个弯道 (bend)。
+    for each (year, bank, link_id) group: sort along s, then detect curvature sign reversals,
+    label contiguous same-sign segments as one bend.
 
-    参数
+    Parameters
     ------
     df : pd.DataFrame
-        包含 curvature_col, s_col 和 group_cols 的点级数据。
+        Point-level data with curvature_col, s_col, and group_cols.
     curvature_col : str
-        曲率列名。
+        Curvature column name.
     group_cols : tuple[str, ...]
-        分组列名 (year, bank, link_id)。
+        Grouping column names (year, bank, link_id).
     s_col : str
-        沿程坐标列名，用于组内排序。
+        along-channel coordinate column for within-group sorting.
     min_pts : int
-        弯道最少点数，不足此数的弯道被标记为 -1 (待过滤)。
+        Minimum number of points per bend; segments with fewer points are labeled -1 (to be filtered).
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        原始 DataFrame 附加 'bend_id' 列 (全局唯一整数)。
-        bend_id == -1 表示该点所在弯道点数不足 min_pts。
+        raw DataFrame with appended 'bend_id' column (globally unique integer).
+        bend_id == -1 indicates the bend containing that point has fewer than min_pts points.
     """
     df = df.copy()
     df["bend_id"] = -1
@@ -52,23 +52,23 @@ def segment_bends(
         c_vals = grp[curvature_col].values
 
         if len(c_vals) < min_pts:
-            # 整个 link 点数不够，标记为 -1
+            # entire link has insufficient points, marked as -1
             continue
 
-        # 将 C=0 的点归入前一段的符号（避免零值孤岛）
+        # Assign zero-value curvature points to the preceding segment (avoid zero-value islands)
         signs = np.sign(c_vals)
-        # 前向填充零值：如果 sign==0，取前一个非零符号
+        # Forward-fill zeros: if sign==0, take the preceding non-zero sign
         for k in range(1, len(signs)):
             if signs[k] == 0:
                 signs[k] = signs[k - 1]
-        # 反向填充：处理开头为零的情况
+        # Backward-fill: handle zeros at the start
         for k in range(len(signs) - 2, -1, -1):
             if signs[k] == 0:
                 signs[k] = signs[k + 1]
 
-        # 检测符号变化点
-        change_pts = np.where(np.diff(signs) != 0)[0] + 1  # 变化发生在 index change_pts[i]
-        # 分割为连续段
+        # detect sign-change points
+        change_pts = np.where(np.diff(signs) != 0)[0] + 1  # changenormalizationoccursat index change_pts[i]
+        # split into contiguous segments
         split_indices = np.split(np.arange(len(c_vals)), change_pts)
 
         for seg_local_idx in split_indices:
@@ -93,59 +93,59 @@ def aggregate_bend_metrics(
     bank_col: str = "bank",
     link_col: str = "nearest_link_id",
 ) -> pd.DataFrame:
-    """聚合每个弯道的水动力与侵蚀指标。
+    """Aggregate hydrodynamic and erosion metrics for each bend.
 
-    参数
+    Parameters
     ------
     df : pd.DataFrame
-        包含 bend_id 列的点级数据 (来自 segment_bends 输出)。
-    其余参数 : str
-        各列名。
+        Point-level data with bend_id column (from segment_bends output).
+    remainingParameters : str
+        Column names.
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        每行一个弯道，包含聚合指标。
+        One row per bend with aggregated metrics.
     """
-    # 过滤无效 bend
+    # Filter invalid bend IDs
     valid = df[df[bend_id_col] >= 0].copy()
     if valid.empty:
         return pd.DataFrame()
 
     agg = valid.groupby(bend_id_col).agg(
-        # 归属信息
+        # Attribution info
         year=(year_col, "first"),
         bank=(bank_col, "first"),
         link_id=(link_col, "first"),
         n_pts=(dU_col, "count"),
-        # 沿程范围
+        # Along-stream extent
         s_min=(s_col, "min"),
         s_max=(s_col, "max"),
-        # 水动力指标
+        # Hydrodynamic metrics
         dU_mean=(dU_col, "mean"),
         dU_max=(dU_col, "max"),
         dU_median=(dU_col, "median"),
-        # 迁移率指标
+        # Migration rate metrics
         mig_mean=(migration_col, "mean"),
         mig_abs_mean=(migration_col, lambda x: np.abs(x).mean()),
         mig_max=(migration_col, "max"),
-        # 曲率
+        # curvature
         C_mean=(curvature_col, "mean"),
         C_abs_mean=(curvature_col, lambda x: np.abs(x).mean()),
         C_max_abs=(curvature_col, lambda x: np.abs(x).max()),
-        # 宽度
+        # widthdegrees
         B_mean=(width_col, "mean"),
         B_std=(width_col, "std"),
     ).reset_index()
 
-    # 弯道沿程长度
+    # Bend along-stream length
     agg["s_length"] = agg["s_max"] - agg["s_min"]
 
-    # 无量纲迁移率：migration / B
+    # Dimensionless migration rate: migration / B
     agg["mig_dimless"] = agg["mig_mean"] / agg["B_mean"].replace(0, np.nan)
     agg["mig_abs_dimless"] = agg["mig_abs_mean"] / agg["B_mean"].replace(0, np.nan)
 
-    # 弯道主曲率符号（正=左转，负=右转）
+    # Dominant bend curvature sign (positive = left turn, negative = right turn)
     agg["C_sign"] = np.sign(agg["C_mean"])
 
     return agg
@@ -157,21 +157,21 @@ def add_dimensionless_migration(
     width_col: str = "link_B",
     output_col: str = "mig_dimless",
 ) -> pd.DataFrame:
-    """在点级数据中添加无量纲迁移率列。
+    """Add dimensionless migration rate column to point-level data.
 
-    参数
+    Parameters
     ------
     df : pd.DataFrame
-        包含 migration_rate 和 link_B 列的数据。
+        Data with migration_rate and link_B columns.
     migration_col, width_col : str
-        输入列名。
+        Input column names.
     output_col : str
-        输出列名。
+        Output column name.
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        附加了 output_col 列的 DataFrame。
+        DataFrame with output_col column appended.
     """
     df = df.copy()
     B = df[width_col].replace(0, np.nan)
@@ -187,25 +187,25 @@ def compute_bend_correlation(
     min_bends: int = 10,
     exclude_zero_mig: bool = True,
 ) -> dict[str, dict]:
-    """计算弯道尺度的 dU-migration 相关性。
+    """Compute bend-scale dU-migration correlation.
 
-    按曲率符号 (C>0 / C<0) 分组计算 Pearson 相关系数。
-    对 C>0 弯道预期 r>0 (凹岸冲刷)，C<0 预期 r<0。
+    bycurvaturesign (C>0 / C<0) compute per group Pearson correlation coefficient。
+    for C>0 bend expectation r>0 (concave-bank scour)，C<0 expected r<0。
 
-    参数
+    Parameters
     ------
     bend_df : pd.DataFrame
-        弯道聚合数据 (来自 aggregate_bend_metrics)。
+        Bend-aggregated data (from aggregate_bend_metrics).
     dU_col, mig_col : str
-        dU 和 migration 列名。
+        dU and migration column names.
     curvature_sign_col : str
-        曲率符号列。
+        Curvature sign column.
     min_bends : int
-        最少弯道数，不足则返回 NaN。
+        minimum bend count，if insufficientReturns NaN。
     exclude_zero_mig : bool
-        是否排除零迁移率弯道。
+        Whether to exclude zero-migration-rate bends.
 
-    返回
+    Returns
     ------
     dict
         {'C_pos': {'r': float, 'p': float, 'n': int},
@@ -247,42 +247,42 @@ def compute_phase_lag(
     width_col: str = "link_B",
     min_pts: int = 4,
 ) -> pd.DataFrame:
-    """计算每个弯道内 dU 峰值与侵蚀峰值的空间相位延迟。
+    """Compute spatial phase lag between dU peak and erosion peak within each bend.
 
-    在每个弯道 (bend_id) 内沿 s 排序，分别定位：
-    - s_C_peak: |C| 最大的位置（曲率峰值）
-    - s_dU_peak: |dU| 最大的位置（水动力峰值）
-    - s_mig_peak: |migration| 最大的位置（侵蚀峰值）
+    Within each bend (bend_id), sort along s and locate:
+    - s_C_peak: location of maximum |C| (curvature peak)
+    - s_dU_peak: location of maximum |dU| (hydrodynamic peak)
+    - s_mig_peak: location of maximum |migration| (erosion peak)
 
-    三段相位分解：
-    - hydraulic_lag: s_dU_peak - s_C_peak（水力延迟）
-    - geomorphic_lag: s_mig_peak - s_dU_peak（地貌延迟）
-    - total_lag: s_mig_peak - s_C_peak（总延迟）
+    Three-segment phase decomposition:
+    - hydraulic_lag: s_dU_peak - s_C_peak (hydraulic lag)
+    - geomorphic_lag: s_mig_peak - s_dU_peak (geomorphic lag)
+    - total_lag: s_mig_peak - s_C_peak (total lag)
 
-    正值表示下游方向延迟，负值表示上游超前。
+    Positive values indicate downstream lag; negative values indicate upstream lead.
 
-    参数
+    Parameters
     ------
     df : pd.DataFrame
-        包含 bend_id 列的点级数据 (来自 segment_bends 输出)。
+        Point-level data with bend_id column (from segment_bends output).
     s_col : str
-        沿程坐标列名。
+        sorted alongchannelCoordinate column names。
     dU_col : str
-        过剩流速列名。
+        excess velocitycolumn names。
     migration_col : str
-        迁移率列名。
+        migration ratecolumn names。
     curvature_col : str
-        曲率列名。
+        Curvature column name.
     width_col : str
-        河宽列名。
+        reachwidthcolumn names。
     min_pts : int
-        弯道最少点数，不足则跳过。
+        minimum points per bend，if insufficientskip。
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        每行一个弯道，包含 bend_id, n_pts, B_mean, s_C_peak, s_dU_peak,
-        s_mig_peak, hydraulic_lag, geomorphic_lag, total_lag 及其无量纲版本。
+        one row per bend，containscontains bend_id, n_pts, B_mean, s_C_peak, s_dU_peak,
+        s_mig_peak, hydraulic_lag, geomorphic_lag, total_lag and its dimensionless version。
     """
     valid = df[df[bend_id_col] >= 0].copy()
     if valid.empty:
@@ -302,7 +302,7 @@ def compute_phase_lag(
         B_mean = float(np.nanmean(B_vals))
         C_mean = float(np.nanmean(c_vals))
 
-        # 定位三个峰值的 s 坐标
+        # locate three peaks of s coordinates
         idx_C = int(np.nanargmax(np.abs(c_vals)))
         idx_dU = int(np.nanargmax(np.abs(dU_vals)))
         idx_mig = int(np.nanargmax(np.abs(mig_vals)))
@@ -311,12 +311,12 @@ def compute_phase_lag(
         s_dU_peak = float(s_vals[idx_dU])
         s_mig_peak = float(s_vals[idx_mig])
 
-        # 三段相位差 (m)
+        # three-segment phase lag (m)
         hydraulic_lag = s_dU_peak - s_C_peak
         geomorphic_lag = s_mig_peak - s_dU_peak
         total_lag = s_mig_peak - s_C_peak
 
-        # 无量纲化 (以 B 为尺度)
+        # dimensionless (scaled by B asscaledegrees)
         if B_mean > 0:
             hydraulic_lag_B = hydraulic_lag / B_mean
             geomorphic_lag_B = geomorphic_lag / B_mean
@@ -347,7 +347,7 @@ def compute_phase_lag(
 
 
 def _weighted_centroid(values: np.ndarray, s_vals: np.ndarray) -> float:
-    """计算加权质心的 s 坐标。权重 = |values|。"""
+    """Compute s-coordinate of weighted centroid. Weight = |values|."""
     weights = np.abs(values)
     total_w = np.nansum(weights)
     if total_w == 0 or np.isnan(total_w):
@@ -366,32 +366,32 @@ def compute_phase_lag_robust(
     bank_col: str = "bank",
     min_pts: int = 4,
 ) -> pd.DataFrame:
-    """增强版相位延迟计算——含外岸过滤标记、加权质心法、多归一化输出。
+    """Enhanced phase lag computation with outer-bank flag, weighted centroid method, and multi-normalization outputs.
 
-    在 compute_phase_lag() 基础上增加：
-    1. 外岸标记 (is_outer_bank)：C>0 → right bank 为外岸，C<0 → left bank。
-       仅标记，不过滤；调用方可据此筛选。
-    2. 加权质心法 (centroid)：s_centroid = Σ(|x|·s) / Σ(|x|)，
-       比单点 argmax 更稳健。输出 *_centroid 系列列。
-    3. s_length / s_length_B 输出，便于质量过滤。
-    4. lag/s_length 归一化，便于多尺度鲁棒性检验。
+    Based on compute_phase_lag(), adds:
+    1. outer-bank flag (is_outer_bank)：C>0 → right bank is outer bank，C<0 → left bank。
+       only flag，do not filter；caller can filter subsequently。
+    2. weighted centroid method (centroid)：s_centroid = Σ(|x|·s) / Σ(|x|)，
+       more robust than single-point argmax more robust。Outputs *_centroid systemcolumncolumn。
+    3. s_length / s_length_B output, for quality filtering.
+    4. lag/s_length normalization for multi-scale robustness tests.
 
-    参数
+    Parameters
     ------
     df : pd.DataFrame
-        含 bend_id、bank 列的点级数据。
+        contains bend_id、bank columnpointslevelnumberaccording to。
     bank_col : str
-        岸线标识列 ('left' 或 'right')。
-    其余参数同 compute_phase_lag。
+        bankline IDcolumn ('left' or 'right')。
+    remainingParameterssame as compute_phase_lag。
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        每行一个弯道。比 compute_phase_lag 多出：
+        One row per bend. Compared to compute_phase_lag, this adds:
         - is_outer_bank: bool
-        - s_length, s_length_B: 弯道沿程长度及其 B 归一化
-        - *_centroid 系列: 质心法 lag
-        - *_lag_s: lag/s_length 归一化
+        - s_length, s_length_B: Bend along-stream lengthand its B normalized
+        - *_centroid series: centroid-method lag
+        - *_lag_s: lag/s_length normalization
     """
     valid = df[df[bend_id_col] >= 0].copy()
     if valid.empty:
@@ -413,20 +413,20 @@ def compute_phase_lag_robust(
         C_sign = int(np.sign(C_mean))
         n_pts = len(grp)
 
-        # 外岸标记：C>0 右岸为外岸，C<0 左岸为外岸
+        # Outer-bank flag: C>0 → right bank is outer; C<0 → left bank is outer
         bank_val = grp_s[bank_col].iloc[0].strip().lower() if bank_col in grp_s.columns else ""
         if C_sign > 0:
             is_outer = (bank_val == "right")
         elif C_sign < 0:
             is_outer = (bank_val == "left")
         else:
-            is_outer = False  # C_sign==0 无外岸定义
+            is_outer = False  # C_sign==0 no outer-bank definition
 
-        # 沿程长度
+        # sorted alongchannellengthdegrees
         s_length = float(s_vals[-1] - s_vals[0])
         s_length_B = s_length / B_mean if B_mean > 0 else np.nan
 
-        # --- 峰值法 (argmax) ---
+        # --- Peak method (argmax) ---
         idx_C = int(np.nanargmax(np.abs(c_vals)))
         idx_dU = int(np.nanargmax(np.abs(dU_vals)))
         idx_mig = int(np.nanargmax(np.abs(mig_vals)))
@@ -439,7 +439,7 @@ def compute_phase_lag_robust(
         geomorphic_lag = s_mig_peak - s_dU_peak
         total_lag = s_mig_peak - s_C_peak
 
-        # --- 加权质心法 ---
+        # --- Weighted centroid method ---
         s_C_centroid = _weighted_centroid(c_vals, s_vals)
         s_dU_centroid = _weighted_centroid(dU_vals, s_vals)
         s_mig_centroid = _weighted_centroid(mig_vals, s_vals)
@@ -448,7 +448,7 @@ def compute_phase_lag_robust(
         geomorphic_lag_cen = s_mig_centroid - s_dU_centroid
         total_lag_cen = s_mig_centroid - s_C_centroid
 
-        # --- 多归一化 ---
+        # --- Multi-normalization ---
         def _norm(lag_m, scale):
             return lag_m / scale if scale > 0 else np.nan
 
@@ -462,33 +462,33 @@ def compute_phase_lag_robust(
             "is_outer_bank": is_outer,
             "s_length": s_length,
             "s_length_B": s_length_B,
-            # 峰值法 — 原始 (m)
+            # Peak method — raw (m)
             "s_C_peak": s_C_peak,
             "s_dU_peak": s_dU_peak,
             "s_mig_peak": s_mig_peak,
             "hydraulic_lag": hydraulic_lag,
             "geomorphic_lag": geomorphic_lag,
             "total_lag": total_lag,
-            # 峰值法 — lag/B
+            # Peak method — lag/B
             "hydraulic_lag_B": _norm(hydraulic_lag, B_mean),
             "geomorphic_lag_B": _norm(geomorphic_lag, B_mean),
             "total_lag_B": _norm(total_lag, B_mean),
-            # 峰值法 — lag/s_length
+            # Peak method — lag/s_length
             "hydraulic_lag_s": _norm(hydraulic_lag, s_length),
             "geomorphic_lag_s": _norm(geomorphic_lag, s_length),
             "total_lag_s": _norm(total_lag, s_length),
-            # 质心法 — 原始 (m)
+            # Centroid method — raw (m)
             "s_C_centroid": s_C_centroid,
             "s_dU_centroid": s_dU_centroid,
             "s_mig_centroid": s_mig_centroid,
             "hydraulic_lag_cen": hydraulic_lag_cen,
             "geomorphic_lag_cen": geomorphic_lag_cen,
             "total_lag_cen": total_lag_cen,
-            # 质心法 — lag/B
+            # Centroid method — lag/B
             "hydraulic_lag_cen_B": _norm(hydraulic_lag_cen, B_mean),
             "geomorphic_lag_cen_B": _norm(geomorphic_lag_cen, B_mean),
             "total_lag_cen_B": _norm(total_lag_cen, B_mean),
-            # 质心法 — lag/s_length
+            # Centroid method — lag/s_length
             "hydraulic_lag_cen_s": _norm(hydraulic_lag_cen, s_length),
             "geomorphic_lag_cen_s": _norm(geomorphic_lag_cen, s_length),
             "total_lag_cen_s": _norm(total_lag_cen, s_length),

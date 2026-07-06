@@ -1,19 +1,19 @@
-"""Beta sweep 实验：在场尺度 β=5-300 下运行 OS 稳定性分析。
+"""Beta sweep experiment: running OS stability analysis across field-scale β=5-300.
 
-用途
+Purpose
 ----
-从 Step 2.1 水力参数表中读取 2011-2021 近期均值作为基准场条件
-(β≈132, Fr≈0.257, Cf≈0.00176)，执行两类实验：
-  1. α-sweep：在固定 β 下扫描波数 α，找最不稳定模态
-  2. β-sweep：在多个 β 值下各做 α-sweep，汇总增长率随 β 的缩放关系
+from Step 2.1 waterhydraulicParameterstableinread 2011-2021 recentmeanvalueasreference condition
+(β≈132, Fr≈0.257, Cf≈0.00176)，execute two experiment types：
+  1. α-sweep: scan wavenumber α at fixed β, find the most unstable mode
+  2. β-sweep: run α-sweep at each β value, summarize growth-rate scaling with β
 
-输出
+Outputs
 ----
   results/beta_sweep/alpha_sweep_field.csv
   results/beta_sweep/beta_sweep_summary.csv
   results/beta_sweep/convergence_N.csv
 
-运行
+Run
 ----
   python src/stability/run_beta_sweep.py
 """
@@ -46,38 +46,38 @@ from src.stability.os_operator_curved import solve_os_curved
 
 
 # =====================================================================
-# 工具函数
+# Utility functions
 # =====================================================================
 
 def find_most_unstable(eigvals: np.ndarray, c_mag_max: float = 50.0) -> dict:
-    """从本征值数组中找到增长率最大的物理模态（过滤虚假特征值）。
+    """Find the physical mode with largest growth rate from eigenvalue array (filter spurious eigenvalues).
 
-    广义特征值问题 A*x = c*B*x 中 B 奇异时会产生数值无穷大的虚假
-    特征值。这里通过 |c| < c_mag_max 阈值过滤。
+    generalized eigenvalue problem A*x = c*B*x in B singularitywhenwillproducenumbervaluenoinfinite spurious
+    eigenvalues。here via |c| < c_mag_max threshold filter。
 
     Parameters
     ----------
     eigvals : 1-D complex array
-        本征值 c = c_r + i*c_i，其中 c_i > 0 表示不稳定。
+        eigenvalues c = c_r + i*c_i，wherein c_i > 0 indicatingnotstableconvention。
     c_mag_max : float
-        特征值模值上限，|c| 超过此值视为虚假模态。默认 50。
+        eigenvaluesmodevalueonlimit，|c| exceeds this treated as spurious mode。default 50。
 
     Returns
     -------
     dict with keys: omega_i_max, omega_r, c_r, c_i, idx, n_spurious
     """
-    # 过滤掉 NaN 和 Inf
+    # Filter out NaN and Inf
     finite_mask = np.isfinite(eigvals)
     if not np.any(finite_mask):
         return {"omega_i_max": np.nan, "omega_r": np.nan,
                 "c_r": np.nan, "c_i": np.nan, "idx": -1, "n_spurious": 0}
 
-    # 进一步过滤虚假特征值：|c| < c_mag_max
+    # Further filter spurious eigenvalues: |c| < c_mag_max
     physical_mask = finite_mask & (np.abs(eigvals) < c_mag_max)
     n_spurious = int(np.sum(finite_mask) - np.sum(physical_mask))
 
     if not np.any(physical_mask):
-        # 所有有限特征值都是虚假的
+        # All finite eigenvalues are spurious
         return {"omega_i_max": np.nan, "omega_r": np.nan,
                 "c_r": np.nan, "c_i": np.nan, "idx": -1,
                 "n_spurious": n_spurious}
@@ -104,16 +104,16 @@ def run_single(
     N: int = 80,
     profile_mode: str = "zs_turbulent",
 ) -> dict:
-    """对单个 (alpha, beta, Fr, Cf) 组合运行 OS 求解。
+    """forsinglecount (alpha, beta, Fr, Cf) combinationRun OS solve。
 
-    使用 open_free_surface 边界条件。
-    s, c, B 设为长度 1 的虚拟数组（局部平行假设）。
+    use open_free_surface boundary condition。
+    s, c, B setaslengthdegrees 1 dummynumbergroup（local parallel assumption）。
     """
     Re = 6.0 / Cf  # open channel estimate
 
     s_arr = np.array([0.0])
-    c_arr = np.array([0.0])  # 曲率为 0（直河段）
-    B_arr = np.array([1.0])  # 宽度归一化
+    c_arr = np.array([0.0])  # curvatureas 0（straight reach）
+    B_arr = np.array([1.0])  # widthdegreesnormalized
 
     params = {
         "alpha": alpha,
@@ -150,17 +150,17 @@ def run_single_curved(
     U1_mode: str = "polynomial_zs",
     A_scour: float = 4.0,
 ) -> dict:
-    """对单个 (alpha, beta, Fr, Cf, nu) 组合运行含曲率修正的 OS 求解。
+    """forsinglecount (alpha, beta, Fr, Cf, nu) combinationRuncontainscurvaturecorrection OS solve。
 
-    通过 solve_os_curved(geometry_mode='curvature_only') 引入一阶曲率
-    修正，使增长率产生 beta 依赖性。关键物理通路：
+    via solve_os_curved(geometry_mode='curvature_only') introduce first-ordercurvature
+    correction，cause growth rate to have beta dependence。key physical pathway：
       nu_curvature -> factor -> U1(y) S_amp = (beta/2)(A_scour + Fr^2) -> delta_A_c
     """
     Re = 6.0 / Cf  # open channel estimate
 
     s_arr = np.array([0.0])
-    c_arr = np.array([0.0])  # 均匀曲率假设（曲率通过 nu_curvature 参数化）
-    B_arr = np.array([1.0])  # 宽度归一化
+    c_arr = np.array([0.0])  # meanuniformcurvaturespuriousset（curvaturevia nu_curvature Parametersnormalization）
+    B_arr = np.array([1.0])  # widthdegreesnormalized
 
     params = {
         "alpha": alpha,
@@ -211,7 +211,7 @@ def alpha_sweep_curved(
     U1_mode: str = "polynomial_zs",
     A_scour: float = 4.0,
 ) -> list[dict]:
-    """在固定 (beta, Fr, Cf, nu) 下扫描波数 alpha（含曲率修正）。"""
+    """Scan wavenumber alpha at fixed (beta, Fr, Cf, nu) with curvature correction."""
     results = []
     for alpha in alpha_arr:
         info = run_single_curved(
@@ -233,7 +233,7 @@ def beta_nu_sweep(
     U1_mode: str = "polynomial_zs",
     A_scour: float = 4.0,
 ) -> list[dict]:
-    """对 (beta, nu) 网格做联合扫描，每个组合做 alpha-sweep 找最不稳定模态。"""
+    """Joint scan over (beta, nu) grid; run alpha-sweep for each combination to find the most unstable mode."""
     summary = []
     n_total = len(beta_arr) * len(nu_arr)
     count = 0
@@ -273,7 +273,7 @@ def alpha_sweep(
     N: int = 80,
     profile_mode: str = "zs_turbulent",
 ) -> list[dict]:
-    """在固定 (beta, Fr, Cf) 下扫描波数 alpha，返回每个 alpha 的结果。"""
+    """atsolidconvention (beta, Fr, Cf) underscanwavenumbernumber alpha，Returnseach alpha resultif。"""
     results = []
     for alpha in alpha_arr:
         info = run_single(alpha, beta_val, Fr, Cf, N, profile_mode)
@@ -289,11 +289,11 @@ def beta_sweep(
     N: int = 80,
     profile_mode: str = "zs_turbulent",
 ) -> list[dict]:
-    """对每个 beta 做 alpha-sweep，返回每个 beta 对应的最不稳定模态汇总。"""
+    """Apply alpha-sweep for each beta and return a summary of the most unstable conventional mode."""
     summary = []
     for beta_val in beta_arr:
         results = alpha_sweep(beta_val, Fr, Cf, alpha_arr, N, profile_mode)
-        # 找到整个 alpha-sweep 中增长率最大的（忽略 NaN）
+        # Find the largest growth rate across the alpha-sweep (ignoring NaN)
         best_idx = -1
         best_oi = -np.inf
         for i, r in enumerate(results):
@@ -321,7 +321,7 @@ def convergence_test(
     N_list: list[int],
     profile_mode: str = "zs_turbulent",
 ) -> list[dict]:
-    """对不同 Chebyshev 阶数 N 做收敛性测试。"""
+    """Convergence test for different Chebyshev orders N."""
     results = []
     for N in N_list:
         info = run_single(alpha, beta_val, Fr, Cf, N, profile_mode)
@@ -331,7 +331,7 @@ def convergence_test(
 
 
 def save_csv(rows: list[dict], path: Path, fieldnames: list[str] | None = None):
-    """将结果列表写入 CSV。"""
+    """Write list of results to CSV."""
     if not rows:
         return
     if fieldnames is None:
@@ -346,7 +346,7 @@ def save_csv(rows: list[dict], path: Path, fieldnames: list[str] | None = None):
 
 
 def load_field_params(csv_path: Path) -> dict:
-    """从 hydraulic_params_timeseries.csv 读取 2011-2021 近期均值。"""
+    """Read 2011-2021 recent-period mean from hydraulic_params_timeseries.csv."""
     import csv as _csv
     rows = []
     with open(csv_path, "r", encoding="utf-8") as f:
@@ -381,14 +381,14 @@ def load_field_params(csv_path: Path) -> dict:
 
 
 # =====================================================================
-# 主入口
+# Main entry point
 # =====================================================================
 
 def main():
     out_dir = _PROJECT_ROOT / "results" / "beta_sweep"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # ── 读取场参数 ─────────────────────────────────────────────────
+    # ── read fieldParameters ─────────────────────────────────────────────────
     ts_csv = _PROJECT_ROOT / "results" / "hydraulic_params_timeseries.csv"
     if ts_csv.exists():
         fp = load_field_params(ts_csv)
@@ -398,7 +398,7 @@ def main():
         print(f"Field params from CSV (2011-2021 mean):")
         print(f"  beta={beta_field:.1f}  Fr={Fr_field:.4f}  Cf={Cf_field:.6f}")
     else:
-        # 备用硬编码值
+        # fallback hardcoded value
         beta_field = 132.0
         Fr_field = 0.257
         Cf_field = 0.00176
@@ -408,14 +408,14 @@ def main():
     print(f"  Re={Re_field:.0f}")
     print()
 
-    # ── 参数配置 ───────────────────────────────────────────────────
+    # ── Parametersconfig ───────────────────────────────────────────────────
     alpha_arr = np.linspace(0.05, 10.0, 50)
     beta_values = np.array([5, 10, 15, 20, 30, 50, 80, 100, 130, 150, 200, 250, 300],
                            dtype=float)
     N_values = [40, 60, 80, 100, 120, 160]
     profile_mode = "zs_turbulent"
 
-    # ── 实验 1: Chebyshev 收敛性测试 ──────────────────────────────
+    # ── Experiment 1: Chebyshev convergence test ──────────────────────────────
     print("=" * 60)
     print("Experiment 1: Chebyshev convergence test")
     print(f"  alpha=1.0  beta={beta_field:.1f}  profile={profile_mode}")
@@ -431,7 +431,7 @@ def main():
     save_csv(conv_results, out_dir / "convergence_N.csv")
     print()
 
-    # ── 实验 2: 场条件下的 alpha-sweep ────────────────────────────
+    # ── Experiment 2: Alpha sweep at field conditions ────────────────────────────
     print("=" * 60)
     print("Experiment 2: Alpha sweep at field conditions")
     print(f"  beta={beta_field:.1f}  Fr={Fr_field:.4f}  Cf={Cf_field:.6f}  N=80")
@@ -445,7 +445,7 @@ def main():
         profile_mode=profile_mode,
     )
     save_csv(alpha_results, out_dir / "alpha_sweep_field.csv")
-    # 找最不稳定的物理模态（跳过 NaN）
+    # Find the most unstable conventional physical mode (skip NaN)
     oi_arr = np.array([r["omega_i_max"] for r in alpha_results])
     valid = np.isfinite(oi_arr)
     if np.any(valid):
@@ -456,7 +456,7 @@ def main():
         print("  WARNING: no physical eigenvalues found")
     print()
 
-    # ── 实验 3: 剖面模式对比 (laminar_ref vs zs_turbulent) ────────
+    # ── Experiment 3: Profile mode comparison (laminar_ref vs zs_turbulent) ────────
     print("=" * 60)
     print("Experiment 3: Profile mode comparison (laminar_ref vs zs_turbulent)")
     print("=" * 60)
@@ -483,7 +483,7 @@ def main():
             print(f"  {pm:20s}  WARNING: no physical eigenvalues")
     print()
 
-    # ── 实验 4: Beta sweep ────────────────────────────────────────
+    # ── experiment 4: Beta sweep ────────────────────────────────────────
     print("=" * 60)
     print("Experiment 4: Beta sweep (lab -> field scale)")
     print(f"  beta = {list(beta_values)}")
@@ -502,11 +502,11 @@ def main():
     save_csv(beta_results, out_dir / "beta_sweep_summary.csv", fieldnames)
     print()
 
-    # ── 实验 5: 早期参数对比 (2000-2003) ──────────────────────────
+    # ── experiment 5: earlyParametersforcompare (2000-2003) ──────────────────────────
     print("=" * 60)
     print("Experiment 5: Early period (2000-2003) comparison")
     print("=" * 60)
-    # 早期硬编码值（来自 Step 2.1 结果）
+    # Hard-coded early values (from Step 2.1 results)
     beta_early = 253.0
     Fr_early = 0.448
     Cf_early = 0.00070
@@ -531,9 +531,9 @@ def main():
         print("  WARNING: no physical eigenvalues found")
     print()
 
-    # == Experiment 6: Curved OS beta x nu joint sweep ==============
+    # == Experiment 6: Curved OS beta × nu joint sweep ==============
     print("=" * 60)
-    print("Experiment 6: Curved OS beta x nu joint sweep")
+    print("Experiment 6: Curved OS beta × nu joint sweep")
     print("  geometry_mode=curvature_only  U1_mode=polynomial_zs  A_scour=4.0")
     print("=" * 60)
 
@@ -565,7 +565,7 @@ def main():
     save_csv(curved_results, out_dir / "curved_beta_nu_sweep.csv", curved_fieldnames)
     print()
 
-    # == Experiment 6b: Field condition curved alpha sweep =========
+    # == Experiment 6b: Field-condition curved alpha sweep =========
     nu_field = 0.004  # recommended H/R for recent period
     print("=" * 60)
     print(f"Experiment 6b: Curved alpha sweep at field conditions (nu={nu_field})")

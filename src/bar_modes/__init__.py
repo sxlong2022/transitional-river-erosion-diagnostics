@@ -1,4 +1,4 @@
-"""Subproject-3 砂洲模态预测与诊断子包."""
+"""Subproject-3 Bar Mode Prediction and Diagnostics Subpackage."""
 from .predict_bars import (  # noqa: F401
     BarDiagnostic,
     compute_sigma_width,

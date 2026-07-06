@@ -1,12 +1,12 @@
-"""通用 s–B–C 剖面计算工具：从水体掩膜提取河道几何剖面。
+"""Generic s-B-C profile computation tool: extracting channel geometric profiles from water masks.
 
-适配自 C&G 并行项目的 link_sBCMn_pipeline.py，
-针对 Subproject-3 做了以下简化：
-  - 去除 PIV 迁移率（Mn）相关功能
-  - 仅保留 RivGraph link 几何剖面（s, B, C）提取
-  - 输出 s–B–C 数据供稳定性诊断和谱分析模块使用
+Adapted from the parallel C&G project link_sBCMn_pipeline.py,
+with the following simplifications for Subproject-3:
+  - Removed PIV migration rate (Mn) functionality
+  - Retained only RivGraph link geometric profile (s, B, C) extraction
+  - Output s–B–C data for stability diagnostics and spectral analysis
 
-典型用法（在项目根目录下）：
+Typical usage (from project root):
 
     python -m src.morphodynamics.link_sBC_pipeline \
         --site Gaocun-Sunkou \
@@ -41,24 +41,24 @@ def compute_link_sBC_for_site(
     step_m: float = 100.0,
     export_csv_path: str | None = None,
 ) -> Dict[str, Dict[str, np.ndarray]]:
-    """为指定站点/掩膜等级计算所有 RivGraph link 的 s-B-C 剖面。
+    """Compute s-B-C profiles for all RivGraph links at a given site/mask level.
 
-    参数
+    Parameters
     ------
     site : str
-        站点名称，例如 "Gaocun-Sunkou"。
+        Site name, e.g. "Gaocun-Sunkou".
     mask_level : int
-        掩膜等级，例如 2 表示 Mask2。
+        Mask level, e.g. 2 means Mask2.
     mask_raster_path : str
-        二值水体掩膜栅格路径 (.tif)。
+        Binary water mask raster path (.tif).
     links_vector_path : str
-        RivGraph link 矢量文件路径 (.shp / .gpkg)。
+        RivGraph link vector file path (.shp / .gpkg).
     step_m : float
-        沿 link 的加密采样间距（米）。
+        Resampling interval along link (meters).
     export_csv_path : str, optional
-        若提供，则将所有 link 的 s-B-C 剖面扁平导出为 CSV。
+        If provided, export all link s-B-C profiles as a flat CSV.
 
-    返回
+    Returns
     ------
     link_sBC : {link_id: {"s", "x", "y", "B", "C"}}
     """
@@ -106,7 +106,7 @@ def _export_link_sBC_csv(
     step_m: float,
     out_path: str | Path,
 ) -> None:
-    """将 per-link 的 s-B-C 剖面导出为扁平 CSV。"""
+    """Export per-link s-B-C profiles as a flat CSV."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 

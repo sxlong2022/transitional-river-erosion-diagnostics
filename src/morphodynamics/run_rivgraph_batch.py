@@ -1,20 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Step 2.3: 从 DSWE 年度水体掩膜中批量运行 RivGraph 提取河道网络。
+"""Step 2.3: Batch-run RivGraph channel network extraction from DSWE annual water masks.
 
-对每个年度 DSWE mask:
+For each annual DSWE mask:
 1. RivGraph river() -> compute_network() -> to_geovectors("network", "shp")
-   输出 links.shp / nodes.shp
-2. 调用 rivgraph_link_profiles.compute_link_profiles() 计算 s, B(s), C(s)
-3. 导出每年的 link_sBC 剖面 CSV
+   Outputs links.shp / nodes.shp
+2. Call rivgraph_link_profiles.compute_link_profiles() to compute s, B(s), C(s)
+3. Export annual link_sBC profile CSVs
 
-用法:
-  # 单年测试
+Usage:
+  # Single-year test
   python -m src.morphodynamics.run_rivgraph_batch --years 2016
 
-  # 全部年份
+  # allYear
   python -m src.morphodynamics.run_rivgraph_batch
 
-  # 自定义 exit_sides
+  # Custom exit_sides
   python -m src.morphodynamics.run_rivgraph_batch --exit-sides WN
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ def run_rivgraph_for_year(
     RIVGRAPH_DIR = _PROJECT_ROOT / "results" / "RivGraph" / site
     PROFILE_DIR = _PROJECT_ROOT / "results" / "profiles" / site
 
-    # Find mask file (support old mask2 format and new active_channel format)
+    # Find mask file (supports old mask2 format and new active_channel format)
     pattern1 = f"{site}_{year}_{mask_type}.tif"
     pattern2 = f"{site}_{year}_*_mask2.tif"
     masks = sorted(MASK_DIR.glob(pattern1)) + sorted(MASK_DIR.glob(pattern2))
@@ -62,7 +62,7 @@ def run_rivgraph_for_year(
         return None
     mask_path = masks[0]
 
-    # Output dirs
+    # Output directories
     year_dir = RIVGRAPH_DIR / str(year)
     year_dir.mkdir(parents=True, exist_ok=True)
 

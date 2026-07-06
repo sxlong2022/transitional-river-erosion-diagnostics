@@ -1,7 +1,7 @@
-"""近岸水动力指标提取模块。
+"""Near-Bank Hydrodynamic Proxy Extraction Module.
 
-从 OS 流场框架提取变宽变曲率条件下的近岸无量纲过剩流速 dU，
-作为凹岸/凸岸岸线侵蚀势的代理指标。
+Extract dimensionless near-bank excess velocity dU under variable-width and variable-curvature conditions
+from the OS flow-field framework, as a proxy for concave/convex bank erosion potential.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from src.stability.u1_shape import make_u1_shape_function
 
 
 def _cheb(N: int) -> tuple[np.ndarray, np.ndarray]:
-    """生成 Chebyshev 伪谱配点和微分矩阵。"""
+    """Generate Chebyshev pseudo-spectral collocation points and differentiation matrices."""
     if N <= 0:
         return np.array([[0.0]]), np.array([1.0])
     k = np.arange(0, N + 1)
@@ -38,31 +38,31 @@ def compute_cross_section_dU(
     profile_mode: str = "zs_turbulent",
     A_scour: float = 4.0,
 ) -> dict[str, float]:
-    """计算单个横截面的近岸过剩流速 dU。
+    """Compute near-bank excess velocity dU for a single cross-section.
 
-    参数
+    Parameters
     ------
     beta : float
-        宽深比 B / H。
+        Width-to-depth ratio B / H.
     nu : float
-        无量纲宽度变化异常 (B(s) - B_mean) / B_mean（控制纵向流速响应）。
+        Dimensionless width anomaly (B(s) - B_mean) / B_mean (controls longitudinal velocity response).
     Cf : float
-        摩阻系数。
+        Friction coefficient.
     curvature : float
-        无量纲曲率 c(s)。
+        Dimensionless curvature c(s).
     Fr : float
-        Froude 数，默认 0.7。
+        Froude number, default 0.7.
     N_cheb : int
-        Chebyshev 配点数。
+        Number of Chebyshev collocation points.
     profile_mode : str
-        基流流速剖面类型，默认 zs_turbulent。
+        Base-flow velocity profile type, default zs_turbulent.
     A_scour : float
-        冲刷因子。
+        Scour factor.
 
-    返回
+    Returns
     ------
     dict
-        包含 "dU_inner", "dU_outer", "dU_w" 等水动力指标。
+        containscontains "dU_inner", "dU_outer", "dU_w" etc.Hydrodynamic metrics。
     """
     if beta <= 0 or Cf <= 0:
         return {
@@ -75,7 +75,7 @@ def compute_cross_section_dU(
     D, y = _cheb(N_cheb)
     D2 = D @ D
 
-    # 1. 基础纵向流速剖面 U0(y)
+    # 1. Base longitudinal velocity profile U0(y)
     try:
         U0, U0_y, U0_yy = make_openchannel_profile(
             y, D, D2, mode=profile_mode, Cf_scalar=Cf, Fr_scalar=Fr
@@ -86,10 +86,10 @@ def compute_cross_section_dU(
             y, D, D2, mode="laminar_ref", Cf_scalar=Cf, Fr_scalar=Fr
         )
 
-    # 近似垂向平均（简单的离散平均）
+    # Approximate vertical average (simple discrete average)
     U0_mean = np.mean(U0)
 
-    # 2. 曲率引起的二次流纵向速度畸变形状函数 U1(y)
+    # 2. Secondary-flow longitudinal velocity distortion shape function U1(y) due to curvature
     u1_params = {
         "u1_shape_mode": "polynomial_zs",
         "beta": beta,
@@ -100,26 +100,26 @@ def compute_cross_section_dU(
     U1, _, _ = make_u1_shape_function(y, D, D2, u1_params, U0, U0_y, U0_yy)
     U1_mean = np.mean(U1)
 
-    # 3. 合成过剩流速
-    # 曲率引起的凹岸侧流速增量（保留曲率符号）
-    # 注意曲率约定：C = dtheta/ds
-    #   C > 0 (向左拐弯) → 右岸为凹岸(outer)
-    #   C < 0 (向右拐弯) → 左岸为凹岸(outer)
-    dU_c_signed = curvature * U1_mean  # 带符号的曲率贡献
-    dU_c_abs = abs(curvature) * U1_mean  # 凹岸增量幅值
+    # 3. composite excess velocity
+    # Curvature-induced concave-bank velocity increment (preserving curvature sign)
+    # note curvature convention: C = dtheta/ds
+    #   C > 0 (left turn) -> right bank is concave (outer)
+    #   C < 0 (right turn) -> left bank is concave (outer)
+    dU_c_signed = curvature * U1_mean  # signed curvature contribution
+    dU_c_abs = abs(curvature) * U1_mean  # concave bank increment magnitude
     
-    # 宽度变化引起的流速增量（简化为 -nu * U0_mean）
-    # 当 nu > 0 (河道变宽)，流速减小；nu < 0 (河道变窄)，流速增加
+    # widthdegreeschangenormalizationvelocity increment（simplified to -nu * U0_mean）
+    # when nu > 0 (channel widens), velocity decreases; nu < 0 (channel narrows), velocity increases
     dU_w = -nu * U0_mean
 
-    # 通用凹岸/凸岸（不区分左右）— 向后兼容
+    # Generic outer/inner bank (no left/right distinction) — backward compatible
     dU_outer = dU_c_abs + dU_w
     dU_inner = -dU_c_abs + dU_w
 
-    # 岸线特异性 dU（带符号）：正值=该岸受冲，负值=该岸受淤
-    # 左岸：C<0 时为凹岸（受冲），C>0 时为凸岸
+    # bank-specific dU (signed): positive = this bank is eroded, negative = this bank is deposited
+    # left bank: C<0 is concave (eroded), C>0 is convex when
     dU_left = -dU_c_signed + dU_w
-    # 右岸：C>0 时为凹岸（受冲），C<0 时为凸岸
+    # right bank：C>0 whenasconcave bank（eroded），C<0 is convex when
     dU_right = dU_c_signed + dU_w
 
     return {
@@ -140,25 +140,25 @@ def extract_nearbank_shear_series(
     curvature_s: np.ndarray,
     Fr_s: np.ndarray | float = 0.7,
 ) -> dict[str, np.ndarray]:
-    """对沿程参数序列批量提取近岸无量纲过剩流速。
+    """forsorted alongchannelParametersprofilecolumnbatchextractnear-banknodimensionalexcess velocity。
 
-    参数
+    Parameters
     ------
     beta_s : np.ndarray
-        沿程宽深比序列。
+        Along-stream width-to-depth ratio sequence.
     nu_s : np.ndarray
-        沿程无量纲宽度异常序列 (B(s) - B_mean) / B_mean。
+        Along-stream dimensionless width anomaly sequence (B(s) - B_mean) / B_mean.
     Cf_s : np.ndarray
-        沿程摩阻系数序列。
+        Along-stream friction coefficient sequence.
     curvature_s : np.ndarray
-        沿程无量纲曲率序列。
+        Along-stream dimensionless curvature sequence.
     Fr_s : np.ndarray or float
-        沿程 Froude 数序列或常数。
+        Along-stream Froude number sequence or constant.
 
-    返回
+    Returns
     ------
     dict[str, np.ndarray]
-        包含 dU_inner, dU_outer 等沿程序列。
+        Contains along-stream sequences like dU_inner, dU_outer.
     """
     N_pts = len(beta_s)
     dU_inner = np.zeros(N_pts)
@@ -169,7 +169,7 @@ def extract_nearbank_shear_series(
     dU_c = np.zeros(N_pts)
     dU_c_signed = np.zeros(N_pts)
     
-    # 将 Fr_s 标准化为数组
+    # Normalize Fr_s to array
     if isinstance(Fr_s, (float, int)):
         Fr_arr = np.full(N_pts, Fr_s)
     else:

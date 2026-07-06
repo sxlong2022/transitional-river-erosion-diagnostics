@@ -1,18 +1,18 @@
-"""Cf–Fr 参数空间扫描：生成稳定性相图数据。
+"""Cf-Fr parameter space sweep: generating stability phase diagram data.
 
-在 (Cf, Fr) 二维网格上调用 OS 求解器，对每个点取 α-sweep
-最大增长率 ω_i,max，输出为 CSV 供绘图使用。
+at (Cf, Fr) 2D grid call OS solvesolver，foreachpointstake α-sweep
+maximum growth rate ω_i,max，Outputsas CSV forplottinguse。
 
-由于 Pure OS 的 ω_i 不依赖 β（β 仅通过曲率修正进入），
-本脚本固定 β 为一个代表性值（默认 100）。
+Since Pure OS ω_i is β-independent (β enters only via curvature correction),
+this script fixes β to a representative value (default 100).
 
-用法::
+Usage::
 
     python -m src.stability.run_phase_diagram
-    # 或指定网格分辨率
+    # orindexconventiongridresolution
     python -m src.stability.run_phase_diagram --n-cf 40 --n-fr 40
 
-输出::
+Outputs::
 
     results/phase_diagram/phase_diagram_omega_i.csv
 """

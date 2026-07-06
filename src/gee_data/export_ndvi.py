@@ -1,15 +1,15 @@
 """
-多河段年度 NDVI 栅格导出到 Google Drive
+Multi-reach annual NDVI raster export to Google Drive
 
-为 Extension 4 (Vegetation Control via NDVI) 导出年度中值 NDVI。
-使用与 export_multireach_masks.py 相同的 Landsat C2 L2 数据源和云掩膜流程。
+Export annual median NDVI for Extension 4 (Vegetation Control via NDVI).
+Uses the same Landsat C2 L2 data source and cloud-masking pipeline as export_multireach_masks.py.
 
-导出产品：
-- 年度中值 NDVI（Float32，范围 -1 ~ +1）
-- 分辨率 30m，EPSG:4326
-- 基于生长季（可配置月份范围）以减少冬季裸地/积雪干扰
+Export products:
+- Annual median NDVI (Float32, range -1 to +1)
+- Resolution 30 m, EPSG:4326
+- Based on growing season (configurable month range) to reduce winter bare soil/snow interference
 
-使用方法：
+Usage:
     python -m src.gee_data.export_ndvi --site Yellowstone
     python -m src.gee_data.export_ndvi --site Ucayali --month-start 1 --month-end 12
     python -m src.gee_data.export_ndvi --site Gaocun-Sunkou --month-start 5 --month-end 9
@@ -34,13 +34,13 @@ from src.gee_data.export_multireach_masks import (
 
 
 def compute_ndvi(image):
-    """从 Landsat C2 L2 影像计算 NDVI。
+    """Compute NDVI from Landsat C2 L2 images.
 
-    波段名已统一为 OLI 命名约定（SR_B4=Red, SR_B5=NIR）。
+    Band names follow the OLI convention (SR_B4=Red, SR_B5=NIR).
 
-    返回
+    Returns
     ------
-    ee.Image : 单波段 NDVI 影像，波段名 'NDVI'
+    ee.Image : singleband NDVI image，bandname 'NDVI'
     """
     image = ee.Image(image)
     nir = image.select("SR_B5")
@@ -49,10 +49,10 @@ def compute_ndvi(image):
     return ndvi.copyProperties(image, ["system:time_start"])
 
 
-# 各河段默认生长季月份范围
-# Yellowstone: 温带高纬，5-9 月生长季
-# Ucayali: 热带，全年有植被，但 5-10 月旱季更清晰
-# Gaocun-Sunkou: 温带季风，5-9 月生长季
+# Default growing season month ranges by reach
+# Yellowstone: temperate high-latitude, growing season May–September
+# Ucayali: tropical, vegetation year-round but dry season May–October is clearer
+# Gaocun-Sunkou: temperate monsoon, growing season May–September
 SEASON_DEFAULTS = {
     "Yellowstone": (5, 9),
     "Ucayali": (1, 12),
@@ -68,22 +68,22 @@ def export_annual_ndvi(
     month_end: int | None = None,
     drive_folder: str = "River_NDVI",
 ):
-    """导出年度中值 NDVI 栅格到 Google Drive。
+    """exportyearsdegreesinvalue NDVI raster to Google Drive。
 
-    参数
+    Parameters
     ------
     site : str
-        站点名称。
+        sitepointsnamename。
     start_year, end_year : int
-        年份范围。
+        Yearrange。
     month_start, month_end : int or None
-        生长季月份范围（1-12）。None 时使用站点默认值。
+        growinglengthseason monthsrange（1-12）。None whenusesitepointsdefaultvalue。
     drive_folder : str
-        Google Drive 目标文件夹名。
+        Google Drive target folder name.
     """
     roi = get_roi(site)
 
-    # 确定生长季月份
+    # Determine growing season months
     if month_start is None or month_end is None:
         default_start, default_end = SEASON_DEFAULTS.get(site, (1, 12))
         month_start = month_start or default_start
@@ -99,9 +99,9 @@ def export_annual_ndvi(
     tasks = []
 
     for year in range(start_year, end_year + 1):
-        # 使用生长季日期范围
+        # Use growing season date range
         start_date = f"{year}-{month_start:02d}-01"
-        # 月末日期：简单处理，用下月1号
+        # End-of-month date: simple approach, use 1st of next month
         if month_end == 12:
             end_date = f"{year}-12-31"
         else:
@@ -121,7 +121,7 @@ def export_annual_ndvi(
 
             print(f"  Found {count} {sensor} images")
 
-            # 云掩膜 → 辐射定标 → 计算 NDVI → 取年度中值
+            # Cloud mask → radiometric scaling → compute NDVI → annual median
             ndvi_collection = (
                 collection
                 .map(mask_clouds)

@@ -1,9 +1,9 @@
-"""子槽（Sub-channel）网络特征提取模块。
+"""Sub-channel Network Feature Extraction Module.
 
-针对过渡型河流（包含心滩、分汊），打破传统单一主干（Trunk）的局限，
-将河岸线上的每一个点匹配到空间上最接近的子槽中心线（Sub-channel link）。
-通过提取贴岸子槽的局部曲率 c(s) 和局部宽度 B(s)，为近岸水动力和岸线侵蚀
-提供真正具有物理意义的几何输入。
+For transitional rivers (with mid-channel bars and braiding), break from the traditional single-trunk limit
+by matching each bankline point to the spatially nearest sub-channel centerline (Sub-channel link).
+Extract local curvature c(s) and local width B(s) of bank-adjacent sub-channels
+to provide physically meaningful geometric inputs for near-bank hydrodynamics and bank erosion.
 """
 from __future__ import annotations
 
@@ -17,34 +17,34 @@ def map_bankline_to_subchannels(
     links_data: list[dict],
     search_radius: float = 2000.0,
 ) -> pd.DataFrame:
-    """将连续的岸线点映射到最近的子槽中心线上，并提取对应的子槽几何特征。
+    """Map continuous bankline points to the nearest sub-channel centerline and extract corresponding sub-channel geometric features.
 
-    参数
+    Parameters
     ------
     bankline_x, bankline_y : np.ndarray
-        岸线的节点坐标序列。
+        Sequence of bankline node coordinates.
     links_data : list[dict]
-        所有子槽（Links）的属性列表，由 RivGraph 提取。
-        每个 dict 应包含: 
+        List of all sub-channel (Links) attribute records, extracted by RivGraph.
+        each dict shouldcontainscontains: 
         {"link_id": int, "s": np.ndarray, "x": np.ndarray, "y": np.ndarray, 
          "B": np.ndarray, "C": np.ndarray}
     search_radius : float
-        最大搜索半径（米）。如果在此范围内没有找到子槽，则赋 NaN。
+        Maximum search radius (meters). Assign NaN if no sub-channel is found within this range.
 
-    返回
+    Returns
     ------
     pd.DataFrame
-        包含岸线每个节点匹配到的子槽特征：
+        Sub-channel features matched to each bankline node:
         ['bx', 'by', 'nearest_link_id', 'link_s', 'link_B', 'link_C', 'dist']
     """
     try:
         from scipy.spatial import cKDTree
     except ImportError:
-        raise ImportError("Sub-channel 匹配需要 scipy 库。")
+        raise ImportError("Sub-channel matching requires scipy library。")
 
     N_bank = len(bankline_x)
     
-    # 收集所有的子槽节点，构建 KDTree 以加速空间最近邻搜索
+    # Collect all sub-channel nodes and build a KDTree to accelerate spatial nearest-neighbor search
     all_link_x = []
     all_link_y = []
     all_link_id = []
@@ -57,7 +57,7 @@ def map_bankline_to_subchannels(
         lx = np.asarray(link["x"])
         ly = np.asarray(link["y"])
         ls = np.asarray(link["s"])
-        # 宽深比和曲率可能在某些简化的 dict 里叫其他名字，提供兼容容错
+        # Width and curvature may have different names in some simplified dicts; provide compatible tolerance
         lB = np.asarray(link.get("B", np.full_like(lx, np.nan)))
         lC = np.asarray(link.get("C", np.full_like(lx, np.nan)))
         
@@ -70,7 +70,7 @@ def map_bankline_to_subchannels(
         all_link_C.extend(lC)
         
     if not all_link_x:
-        raise ValueError("传入的 links_data 中没有有效的坐标点。")
+        raise ValueError("pass in links_data inno validcoordinatespoints。")
         
     tree_pts = np.column_stack((all_link_x, all_link_y))
     kdtree = cKDTree(tree_pts)
@@ -78,14 +78,14 @@ def map_bankline_to_subchannels(
     bank_pts = np.column_stack((bankline_x, bankline_y))
     distances, indices = kdtree.query(bank_pts, k=1, distance_upper_bound=search_radius)
     
-    # 构建结果 DataFrame
+    # build results DataFrame
     results = []
     for i in range(N_bank):
         idx = indices[i]
         dist = distances[i]
         
         if idx == kdtree.n:
-            # 未找到 search_radius 内的近邻
+            # No neighbor found within search_radius
             results.append({
                 "bx": bankline_x[i], "by": bankline_y[i],
                 "nearest_link_id": -1, "link_s": np.nan,

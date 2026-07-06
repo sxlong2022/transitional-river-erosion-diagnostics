@@ -1,24 +1,24 @@
-"""从 JRC Global Surface Water occurrence 导出高村—孙口河段 tight boundary。
+"""Export tight boundary for the Gaocun-Sunkou reach from JRC Global Surface Water occurrence data.
 
-使用 JRC/GSW1_4/GlobalSurfaceWater occurrence 波段 (1984-2021, 0-100%),
-在粗框 bbox 内提取历史上曾经出水的区域, 向外 buffer 后导出为 GeoJSON,
-作为后续 DSWE 年度水体掩膜导出的 tight ROI。
+use JRC/GSW1_4/GlobalSurfaceWater occurrence band (1984-2021, 0-100%),
+atcoarse bbox bbox extract historically inundated area, outward buffer then export as GeoJSON,
+as subsequent DSWE yearsdegreeswaterwater maskexport tight ROI。
 
-导出产物:
+Export products:
     - Google Drive GeoJSON: GaocunSunkou_boundary.geojson
     - Google Drive Shapefile: GaocunSunkou_boundary.shp
-    - Google Drive GeoTIFF: GaocunSunkou_JRC_occurrence.tif (可视化参考)
+    - Google Drive GeoTIFF: GaocunSunkou_JRC_occurrence.tif (visualization reference)
 
-完整工作流:
+Complete workflow:
     Step 1: python -m src.gee_data.export_jrc_boundary
-    Step 2: 从 Google Drive 下载到 data/GIS/Gaocun-Sunkou/
-    Step 3: python -m src.gee_data.filter_boundary  (移除散落小斑块)
-    Step 4: python -m src.gee_data.export_gaocun_sunkou_masks (自动使用 filtered boundary)
+    Step 2: from Google Drive download to data/GIS/Gaocun-Sunkou/
+    Step 3: python -m src.gee_data.filter_boundary  (remove scattered small patches)
+    Step 4: python -m src.gee_data.export_gaocun_sunkou_masks (autouse filtered boundary)
 
-依赖:
+Dependencies:
     - earthengine-api
 
-首次使用前需认证 GEE:
+Authenticate GEE before first use:
     earthengine authenticate
 """
 from __future__ import annotations
@@ -33,14 +33,14 @@ import ee
 
 
 # =====================================================================================
-# === GEE 初始化 ======================================================================
+# === GEE initialization ======================================================================
 # =====================================================================================
 
 GEE_PROJECT = "hip-apricot-453400-m1"
 
 
 def initialize_gee() -> bool:
-    """初始化 Google Earth Engine。"""
+    """Initialize Google Earth Engine."""
     try:
         ee.Initialize(project=GEE_PROJECT)
         print("Google Earth Engine initialized successfully.")
@@ -52,54 +52,54 @@ def initialize_gee() -> bool:
 
 
 # =====================================================================================
-# === 粗框 bbox 定义 ==================================================================
+# === Rough bbox definition ==================================================================
 # =====================================================================================
 
-# 高村—孙口河段粗框 ROI（WGS84 经纬度）
-# 来源：用户已有研究 PyGEE-SWToolbox 导出 TIF 边界 [115.076, 35.395, 115.914, 35.935]
-# 站点坐标（十进制）: 高村 (115.0759, 35.3641), 孙口 (115.9052, 35.9340)
-# 南边界取到 35.34 以将高村站(35.3641N)包括在内并预留缓冲
+# Gaocun–Sunkou reach rough ROI bounding box (WGS84 lon/lat)
+# Source: User prior research PyGEE-SWToolbox-exported TIF boundary [115.076, 35.395, 115.914, 35.935]
+# Station coordinates (decimal degrees): Gaocun (115.0759, 35.3641), Sunkou (115.9052, 35.9340)
+# Southern boundary set to 35.34 to include Gaocun station (35.3641°N) with buffer
 _ROUGH_BBOX_COORDS = [115.07, 35.34, 115.92, 35.94]
 
 
 # =====================================================================================
-# === JRC occurrence boundary 提取 ====================================================
+# === JRC occurrence boundary extraction ====================================================
 # =====================================================================================
 
 def build_occurrence_boundary(
     occurrence_threshold: int = 5,
     buffer_m: int = 1000,
 ) -> tuple[ee.FeatureCollection, ee.Image]:
-    """从 JRC occurrence 构建 tight boundary 多边形。
+    """Build a tight boundary polygon from JRC occurrence data.
 
-    参数
+    Parameters
     ------
     occurrence_threshold : int
-        occurrence 最低阈值（%），低于此值视为噪声。默认 5%。
+        Minimum occurrence threshold (%), below which treated as noise. Default 5%.
     buffer_m : int
-        向外缓冲距离（米）。默认 1000m。
+        Outward buffer distance (meters). Default 1000 m.
 
-    返回
+    Returns
     ------
     boundary_fc : ee.FeatureCollection
-        缓冲后的边界多边形（单个 Feature）。
+        Buffered boundary polygon (single Feature).
     occurrence : ee.Image
-        原始 JRC occurrence 影像（0-100），用于可视化导出。
+        Raw JRC occurrence image (0–100), for visualization export.
     """
     rough_bbox = ee.Geometry.Rectangle(_ROUGH_BBOX_COORDS)
 
-    # 加载 JRC Global Surface Water occurrence 波段
+    # Load JRC Global Surface Water occurrence band
     gsw = ee.Image("JRC/GSW1_4/GlobalSurfaceWater")
     occurrence = gsw.select("occurrence").clip(rough_bbox)
-    # 阈值化：occurrence >= threshold → 二值掩膜
+    # Threshold: occurrence >= threshold → binary mask
     water_ever = occurrence.gte(occurrence_threshold).selfMask()
 
-    # 连通域降噪：移除小于 10 像元（~9000 m²）的孤立斑块
-    # connectedPixelCount 计算连通像元数，过滤小碎片
+    # connected-component denoising：remove smaller than 10 pixels（~9000 m²）isolated patches
+    # connectedPixelCount computeconnectedpixelsnumber，filter small fragments
     connected = water_ever.connectedPixelCount(maxSize=50)
     water_clean = water_ever.updateMask(connected.gte(10))
 
-    # 矢量化
+    # Vectorization
     vectors = water_clean.reduceToVectors(
         geometry=rough_bbox,
         scale=30,
@@ -110,11 +110,11 @@ def build_occurrence_boundary(
         bestEffort=True,
     )
 
-    # 合并所有多边形为单个 geometry，然后 buffer
+    # Merge all polygons into a single geometry, then buffer
     merged = vectors.union(maxError=30)
     buffered = merged.geometry().buffer(buffer_m, maxError=30)
 
-    # 封装为 FeatureCollection
+    # Wrap into FeatureCollection
     boundary_fc = ee.FeatureCollection([ee.Feature(buffered, {
         "site": "Gaocun-Sunkou",
         "source": "JRC/GSW1_4/GlobalSurfaceWater",
@@ -127,7 +127,7 @@ def build_occurrence_boundary(
 
 
 # =====================================================================================
-# === 导出函数 ========================================================================
+# === Export functions ========================================================================
 # =====================================================================================
 
 def export_boundary_and_occurrence(
@@ -135,21 +135,21 @@ def export_boundary_and_occurrence(
     buffer_m: int = 1000,
     drive_folder: str = "GaocunSunkou_WaterMasks",
 ) -> list:
-    """导出 boundary GeoJSON 和 occurrence GeoTIFF 到 Google Drive。
+    """Export boundary GeoJSON and occurrence GeoTIFF to Google Drive.
 
-    参数
+    Parameters
     ------
     occurrence_threshold : int
-        occurrence 最低阈值（%）。
+        Minimum occurrence threshold (%).
     buffer_m : int
-        向外缓冲距离（米）。
+        Outward buffer distance (m).
     drive_folder : str
-        Google Drive 目标文件夹名。
+        Google Drive target folder name.
 
-    返回
+    Returns
     ------
     tasks : list[tuple[str, ee.batch.Task]]
-        已提交的导出任务列表。
+        List of submitted export tasks.
     """
     print(f"\n{'=' * 60}")
     print("Export JRC occurrence boundary for Gaocun-Sunkou")
@@ -165,7 +165,7 @@ def export_boundary_and_occurrence(
 
     tasks = []
 
-    # --- 导出 1: boundary GeoJSON ---
+    # --- export 1: boundary GeoJSON ---
     task_boundary = ee.batch.Export.table.toDrive(
         collection=boundary_fc,
         description="GaocunSunkou_JRC_boundary",
@@ -181,7 +181,7 @@ def export_boundary_and_occurrence(
 
     rough_bbox = ee.Geometry.Rectangle(_ROUGH_BBOX_COORDS)
 
-    # --- 导出 2: occurrence GeoTIFF（可视化参考）---
+    # --- Export 2: occurrence GeoTIFF (visual reference)---
     task_occurrence = ee.batch.Export.image.toDrive(
         image=occurrence.toFloat(),
         description="GaocunSunkou_JRC_occurrence",
@@ -198,7 +198,7 @@ def export_boundary_and_occurrence(
 
     time.sleep(1)
 
-    # --- 导出 3: boundary 也导出为 SHP（本地 GIS 使用）---
+    # --- Export 3: boundary also as SHP (for local GIS use)---
     task_shp = ee.batch.Export.table.toDrive(
         collection=boundary_fc,
         description="GaocunSunkou_JRC_boundary_shp",
@@ -227,14 +227,14 @@ def export_boundary_and_occurrence(
 
 
 # =====================================================================================
-# === 面积统计（可选，快速检查 boundary 合理性）=========================================
+# === Area statistics (optional, quick boundary sanity check) =========================================
 # =====================================================================================
 
 def print_area_stats(
     occurrence_threshold: int = 5,
     buffer_m: int = 1000,
 ):
-    """打印 boundary 面积统计，与原始 bbox 面积对比。"""
+    """Print boundary area statistics and compare with original bbox area."""
     boundary_fc, _ = build_occurrence_boundary(
         occurrence_threshold=occurrence_threshold,
         buffer_m=buffer_m,
@@ -255,7 +255,7 @@ def print_area_stats(
 
 
 # =====================================================================================
-# === CLI 入口 ========================================================================
+# === CLI entry point ========================================================================
 # =====================================================================================
 
 def main():

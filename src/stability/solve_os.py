@@ -1,10 +1,10 @@
-"""Orr-Sommerfeld 稳定性分析求解器（移植自 Subproject-1，适配 Subproject-3）.
+"""Orr-Sommerfeld Stability Analysis Solver (ported from Subproject-1, adapted for Subproject-3).
 
-本模块只定义接口与基本数据流，用于在给定 1D 基流
-(s, c(s), B(s), beta(s), Cf(s)) 情况下，求解类似 O-S 的
-本征值问题，输出增长率谱与模态结构。
+This module defines the interface and basic data flow: given 1D base-flow profiles
+(s, c(s), B(s), beta(s), Cf(s)), solve the Orr–Sommerfeld-type eigenvalue problem
+and output the growth-rate spectrum and modal structure.
 
-注意：已移除 MCMM Fortran 接口依赖，仅保留纯 Python 求解器核心。
+Note: MCMM Fortran interface dependency removed; pure Python solver core retained.
 """
 
 from __future__ import annotations
@@ -39,20 +39,20 @@ def make_openchannel_profile(
     width: float | None = None,
     mode: str = "laminar_ref",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """构造开渠道基流 U(y) 及其一二阶导数（阶段 2：基流工厂原型）。
+    """Construct open-channel base flow U(y) and its first and second derivatives (Stage 2: base-flow factory prototype).
 
-    当前实现：
-    - mode="laminar_ref"：对应 solve_os 中原有的开渠道层流型剖面
+    Current implementation:
+    - mode="laminar_ref"：forshould solve_os inoriginal open-channel laminarprofile
       U(y) = -0.25*y**2 + 0.5*y + 0.75；
-    - mode="empirical_power"：一个简单的经验型剖面族，利用 Re_scalar 控制
-      剖面“顶平程度”（Re 越大，越接近顶平），满足 U(-1)=0, U'(1)=0, U(1)=1。
-    - mode="zs_turbulent"：基于 Zolezzi & Seminara (2001) 湍流解析剖面
-      U0(z; Cf)（通过 Cf 或 Re 估计），并在 y∈[-1,1] 上归一化使 U(-1)≈0, U(1)=1。
-    - mode="laminar_curved"：对应 solve_os 中原有的开渠道层流型剖面
-      U(y) = (1.0 + gamma) * (-0.25*y**2 + 0.5*y + 0.75)，其中 gamma 为曲率参数。
+    - mode="empirical_power"：onecountsimplifiedsingleempiricalprofilefamily，use Re_scalar control
+      profile“top-flatchanneldegrees”（Re larger，closer to top-flat），satisfy U(-1)=0, U'(1)=0, U(1)=1。
+    - mode="zs_turbulent"：based on Zolezzi & Seminara (2001) turbulent analyticalprofile
+      U0(z; Cf)（via Cf or Re estimate），andat y∈[-1,1] onnormalizedso U(-1)≈0, U(1)=1。
+    - mode="laminar_curved"：forshould solve_os inoriginal open-channel laminarprofile
+      U(y) = (1.0 + gamma) * (-0.25*y**2 + 0.5*y + 0.75)，wherein gamma ascurvatureParameters。
 
-    其他物理参数和模式先作为占位，在后续工作中根据 3.1.3 大纲和文献推导
-    再具体使用。
+    other physicalParametersandmodefirstasplaceholder，atsubsequent workinperaccording to 3.1.3 outlineandliteraturederive
+    then concretewateruse。
     """
 
     if mode == "laminar_ref":
@@ -74,9 +74,9 @@ def make_openchannel_profile(
         return U, U_y, U_yy
 
     if mode == "empirical_power":
-        # 使用一个简单的一参数族 U(z) = z^p * ((1+p) - p z), z \in [0,1]
-        # 满足 U(0)=0, U(1)=1, U'(1)=0。参数 p 随 Re_scalar 单调变化：
-        # Re 小时较“抛物线”，Re 大时更趋向顶平。
+        # useonecountsimplifiedsingleoneParametersfamily U(z) = z^p * ((1+p) - p z), z \in [0,1]
+        # satisfy U(0)=0, U(1)=1, U'(1)=0。Parameters p varying with Re_scalar singlemapchangenormalization：
+        # Re small value near“parabola”，Re large value more top-flat。
         if Re_scalar is None or Re_scalar <= 0.0:
             p = 2.0
         else:
@@ -95,18 +95,18 @@ def make_openchannel_profile(
         return U, U_y, U_yy
 
     if mode == "zs_turbulent":
-        # Zolezzi & Seminara (2001) 湍流解析剖面 U0(z; Cf)
-        # 需要 Cf_scalar 或 Re_scalar 用于构造 Cf。
+        # Zolezzi & Seminara (2001) turbulent analyticalprofile U0(z; Cf)
+        # requires Cf_scalar or Re_scalar forconstruct Cf。
         Cf_eff: float | None = None
         if Cf_scalar is not None and Cf_scalar > 0.0:
             Cf_eff = float(Cf_scalar)
         elif Re_scalar is not None and Re_scalar > 0.0:
-            # 与 _estimate_re_from_cf_open 保持一致：Re ≈ 6 / Cf
+            # Consistent with _estimate_re_from_cf_open: Re ≈ 6 / Cf
             Cf_eff = 6.0 / float(Re_scalar)
 
         if Cf_eff is None or Cf_eff <= 0.0:
             raise ValueError(
-                "make_openchannel_profile(mode='zs_turbulent') 需要正的 Cf_scalar 或 Re_scalar。"
+                "make_openchannel_profile(mode='zs_turbulent') requirespositive Cf_scalar or Re_scalar。"
             )
 
         kappa = 0.41
@@ -114,7 +114,7 @@ def make_openchannel_profile(
         B_zs = -1.56
         z0 = np.exp(-kappa / np.sqrt(Cf_eff) - 0.777)
 
-        # 将 y ∈ [-1,1] 线性映射到 z ∈ [z0, 1]
+        # map y ∈ [-1,1] linearmappingto z ∈ [z0, 1]
         z = 0.5 * (y + 1.0)
         z = z0 + (1.0 - z0) * np.clip(z, 0.0, 1.0)
 
@@ -123,7 +123,7 @@ def make_openchannel_profile(
         aux3 = B_zs * (z**3 - z0**3)
         U0 = (np.sqrt(Cf_eff) / kappa) * (aux1 + aux2 + aux3)
 
-        # 线性平移 + 归一化，使 U(-1)≈0, U(1)=1，保证与其它 profile_mode 可比
+        # linear shift + normalized，so U(-1)≈0, U(1)=1，ensureandwhereother profile_mode comparable
         U0_min = float(np.min(U0))
         U0_max = float(np.max(U0))
         if U0_max > U0_min:
@@ -136,22 +136,22 @@ def make_openchannel_profile(
         return U, U_y, U_yy
 
     if mode == "mcmm_profile":
-        # 从 MCMM 垂向剖面文件读取 U(y)，并插值到当前 Chebyshev 网格
-        # 需要在 params 中传入 mcmm_profile_path 或 mcmm_profile_data
-        # 这里先实现一个占位：若无数据则回退到 laminar_ref
+        # from MCMM vertical profilefilesread U(y)，andinterpolatevaluetowhenfirst Chebyshev grid
+        # requiresat params inpass in mcmm_profile_path or mcmm_profile_data
+        # here implement a placeholder first：ifnonumberaccording tothenfallbackto laminar_ref
         #
-        # 未来完整实现：
-        # 1. 从 load_os_profile_from_mcmm 读取 (y_mcmm, U_mcmm)
-        # 2. 用 scipy.interpolate 插值到 Chebyshev 网格 y
-        # 3. 用 D, D2 计算 U_y, U_yy
+        # Future full implementation:
+        # 1. Read (y_mcmm, U_mcmm) from load_os_profile_from_mcmm
+        # 2. Interpolate to Chebyshev grid y using scipy.interpolate
+        # 3. Compute U_y, U_yy using D, D2
         #
-        # 当前占位：直接使用 laminar_ref
+        # Current placeholder: directly use laminar_ref
         U = -0.25 * y ** 2 + 0.5 * y + 0.75
         U_y = D @ U
         U_yy = D2 @ U
         return U, U_y, U_yy
 
-    raise ValueError(f"make_openchannel_profile: 未实现的 mode={mode!r}")
+    raise ValueError(f"make_openchannel_profile: Unimplemented mode={mode!r}")
 
 
 def assemble_open_free_surface_matrices(
@@ -259,37 +259,37 @@ def solve_os(
     bc: Dict,
     params: Dict | None = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """求解给定基流下的 Orr–Sommerfeld 型本征值问题（接口草案）。
+    """Solve the Orr–Sommerfeld-type eigenvalue problem for a given base flow (interface draft).
 
     Parameters
     ----------
     s : array_like
-        弧长坐标 s 的一维数组。
+        1-D array of arc-length coordinate s.
     c : array_like
-        曲率 c(s) 的一维数组。
+        1-D array of curvature c(s).
     B : array_like
-        河宽 B(s) 的一维数组。
+        1-D array of channel width B(s).
     beta : array_like
-        宽深比 β(s) 的一维数组。
+        1-D array of width-to-depth ratio β(s).
     Cf : array_like
-        阻力系数 Cf(s) 的一维数组。
+        1-D array of friction coefficient Cf(s).
     bc : dict
-        边界条件设置，如 {"type": "periodic"} 等。
+        Boundary condition settings，e.g. {"type": "periodic"} etc.。
     params : dict, optional
-        其他物理/数值参数（如 Re, Fr, 波数范围、离散点数等）。
+        other physical/numbervalueParameters（e.g. Re, Fr, wavenumbernumberrange、discretizationpointsnumberetc.）。
 
     Returns
     -------
     eigvals : np.ndarray
-        本征值数组（可对应增长率 σ 或复频率）。
+        Eigenvalue array (corresponding to growth rate σ or complex frequency).
     eigvecs : np.ndarray
-        本征向量矩阵，每一列对应一个模态。
+        Eigenvector matrix; each column corresponds to a mode.
 
     Notes
     -----
-    - 当前函数仅为“接口定义”，尚未实现具体离散与求解；
-    - 实现时可在函数内部按需导入 scipy.sparse / scipy.sparse.linalg；
-    - 需与 3.1.3 子课题一大纲中“4.3 O–S 特征值分析”部分保持一致。
+    - whenfirstfunctionnumberonlyas“interface definition”，stillUnimplementedconcretewaterdiscretizationandsolve；
+    - implementationwhencanatfunctionnumberinternalbyneedimport scipy.sparse / scipy.sparse.linalg；
+    - Refer to Section 3.1.3 and Section 4.3 for the O-S eigenvalue analysis outline
     """
     if params is None:
         params = {}
@@ -306,7 +306,7 @@ def solve_os(
 
     if bc_type not in {"rigid", "open_rigid_lid", "open_free_surface"}:
         raise ValueError(
-            f"未知的 bc_type={bc_type!r}，必须为 'rigid'、'open_rigid_lid' 或 'open_free_surface'。"
+            f"Unknown bc_type={bc_type!r}，must be 'rigid'、'open_rigid_lid' or 'open_free_surface'。"
         )
 
     def _cheb(N: int) -> tuple[np.ndarray, np.ndarray]:
@@ -327,7 +327,7 @@ def solve_os(
     try:
         import scipy.linalg as la
     except ImportError as exc:
-        raise ImportError("solve_os 需要 SciPy (scipy.linalg)，请先安装再使用。") from exc
+        raise ImportError("SciPy (scipy.linalg) is required for solve_os; please install it first.") from exc
 
     D, y = _cheb(N)
     D2 = D @ D
@@ -335,7 +335,7 @@ def solve_os(
 
     if bc_type == "open_free_surface":
         if Fr is None:
-            raise ValueError("bc_type='open_free_surface' 需要在 params 中提供 Fr。")
+            raise ValueError("bc_type='open_free_surface' requiresat params inprovidefor Fr。")
         A_ext, B_ext, aux = assemble_open_free_surface_matrices(
             D,
             D2,
@@ -353,7 +353,7 @@ def solve_os(
             if delta_A is not None:
                 if delta_A.shape != A_ext.shape:
                     raise ValueError(
-                        f"_delta_Ac_assembler 返回的矩阵形状 {delta_A.shape} 与 A_ext 形状 {A_ext.shape} 不一致。"
+                        f"_delta_Ac_assembler returned matrix shape {delta_A.shape} and A_ext shape {A_ext.shape} inconsistent."
                     )
                 A_ext = A_ext + delta_A
 
